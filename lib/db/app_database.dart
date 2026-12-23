@@ -19,7 +19,7 @@ class AppDatabase {
   /// Absolute path of the database file (used by backup/restore).
   final String path;
 
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
   static const String fileName = 'mm_shop.db';
 
   static Future<AppDatabase> open() async {
@@ -43,16 +43,97 @@ class AppDatabase {
 
   Future<void> close() => db.close();
 
-  /// Migration hook. Schema is at version 1; when a future version adds
-  /// tables/columns, add a step per version here, e.g.
-  /// `if (oldVersion < 2) { await db.execute('ALTER TABLE ...'); }`
-  /// Never drop user tables: shop data must survive every upgrade.
+  /// Migration hook: one step per schema version. Never drop user
+  /// tables: shop data must survive every upgrade.
   static Future<void> _upgradeSchema(
     Database db,
     int oldVersion,
     int newVersion,
   ) async {
-    // No migrations yet (version 1 is the first shipped schema).
+    if (oldVersion < 2) {
+      // v2: expenses, split sale payments, cash movements, loyalty
+      // points. Existing sales are backfilled into sale_payments: the
+      // paid portion of a credit sale is recorded as cash (that is what
+      // the v1 day summary assumed), the remainder as credit.
+      final batch = db.batch();
+      batch.execute(
+        'ALTER TABLE customers ADD COLUMN points '
+        'INTEGER NOT NULL DEFAULT 0',
+      );
+      batch.execute(
+        'ALTER TABLE sales ADD COLUMN points_earned '
+        'INTEGER NOT NULL DEFAULT 0',
+      );
+      batch.execute(
+        'ALTER TABLE sales ADD COLUMN points_redeemed '
+        'INTEGER NOT NULL DEFAULT 0',
+      );
+      _addV2Tables(batch);
+      batch.execute('''
+        INSERT INTO sale_payments (sale_id, method, amount)
+        SELECT id,
+          CASE WHEN payment_method = 'credit' THEN 'cash'
+               ELSE payment_method END,
+          CASE WHEN payment_method = 'credit' THEN paid_amount
+               ELSE total END
+        FROM sales
+        WHERE (CASE WHEN payment_method = 'credit' THEN paid_amount
+                    ELSE total END) > 0
+      ''');
+      batch.execute('''
+        INSERT INTO sale_payments (sale_id, method, amount)
+        SELECT id, 'credit', total - paid_amount
+        FROM sales
+        WHERE payment_method = 'credit' AND total > paid_amount
+      ''');
+      await batch.commit(noResult: true);
+    }
+  }
+
+  /// Tables and indexes added in schema v2. Shared by [_createSchema]
+  /// (fresh installs, where the v2 columns are already in the CREATE
+  /// TABLE statements) and [_upgradeSchema] (which adds the columns
+  /// with ALTER TABLE first). Queued on [batch] so both callers commit
+  /// everything in one go.
+  static void _addV2Tables(Batch batch) {
+    batch.execute('''
+      CREATE TABLE expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        category TEXT NOT NULL DEFAULT '',
+        amount INTEGER NOT NULL DEFAULT 0,
+        note TEXT NOT NULL DEFAULT '',
+        payment_method TEXT NOT NULL DEFAULT 'cash',
+        actor TEXT NOT NULL DEFAULT '',
+        is_sample INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      )''');
+
+    batch.execute('''
+      CREATE TABLE sale_payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sale_id INTEGER NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
+        method TEXT NOT NULL DEFAULT 'cash',
+        amount INTEGER NOT NULL DEFAULT 0
+      )''');
+
+    // kind: 'opening' (start-of-day float), 'in', 'out'. amount > 0.
+    batch.execute('''
+      CREATE TABLE cash_movements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL DEFAULT '',
+        amount INTEGER NOT NULL DEFAULT 0,
+        note TEXT NOT NULL DEFAULT '',
+        actor TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      )''');
+
+    batch.execute(
+        'CREATE INDEX idx_expenses_created ON expenses(created_at)');
+    batch.execute(
+        'CREATE INDEX idx_sale_payments_sale ON sale_payments(sale_id)');
+    batch.execute(
+        'CREATE INDEX idx_cash_movements_created '
+        'ON cash_movements(created_at)');
   }
 
   static Future<void> _createSchema(Database db, int version) async {
@@ -100,6 +181,7 @@ class AppDatabase {
         phone TEXT NOT NULL DEFAULT '',
         address TEXT NOT NULL DEFAULT '',
         credit_limit INTEGER NOT NULL DEFAULT 0,
+        points INTEGER NOT NULL DEFAULT 0,
         is_sample INTEGER NOT NULL DEFAULT 0
       )''');
 
@@ -129,7 +211,9 @@ class AppDatabase {
         profit_estimate INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'completed',
         actor TEXT NOT NULL DEFAULT '',
-        note TEXT NOT NULL DEFAULT ''
+        note TEXT NOT NULL DEFAULT '',
+        points_earned INTEGER NOT NULL DEFAULT 0,
+        points_redeemed INTEGER NOT NULL DEFAULT 0
       )''');
 
     // product_id has no foreign key on purpose: sale history (with its
@@ -254,6 +338,8 @@ class AppDatabase {
         'CREATE INDEX idx_purchases_created ON purchases(created_at)');
     batch.execute(
         'CREATE INDEX idx_audit_created ON audit_log(created_at)');
+
+    _addV2Tables(batch);
 
     await batch.commit(noResult: true);
   }
