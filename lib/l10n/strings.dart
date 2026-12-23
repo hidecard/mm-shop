@@ -225,4 +225,71 @@ class Strings {
   String get remainingCredit => _t('အကြွေး ကျန်', 'Credit remaining');
   String get year => _t('နှစ်', 'Year');
   String get month => _t('လ', 'Month');
+  // --- Expenses / net profit ---
+  String get expenses => _t('ကုန်ကျစရိတ်', 'Expenses');
+  String get addExpense => _t('ကုန်ကျစရိတ် ထည့်ပါ', 'Add expense');
+  String get expenseCategory => _t('ကုန်ကျစရိတ် အမျိုးအစား', 'Expense category');
+  String get expenseCategoryHint => _t(
+      'ဥပမာ ဆိုင်ငှားခ၊ လစာ၊ မီးဖိုး (ကိုယ်တိုင်လည်း ရေးနိုင်သည်)',
+      'e.g. Rent, Salary, Electricity (or type your own)');
+  String get monthExpenses => _t('ဒီလ ကုန်ကျစရိတ်', "This month's expenses");
+  String get todayExpenses => _t('ယနေ့ ကုန်ကျစရိတ်', "Today's expenses");
+  String get byCategory => _t('အမျိုးအစား အလိုက်', 'By category');
+  String get grossProfit => _t('အမြတ် (စရိတ်မနုတ်)', 'Gross profit');
+  String get netProfit => _t('အသားတင် အမြတ်', 'Net profit');
+  // --- Split payment / loyalty ---
+  String get splitPayment => _t('ငွေပေးချေ ခွဲပါ', 'Split payment');
+  String get firstPayment => _t('ပထမ ငွေပေးချေ', 'First payment');
+  String get secondPayment => _t('ဒုတိယ ငွေပေးချေ', 'Second payment');
+  String get remaining => _t('ကျန်ငွေ', 'Remaining');
+  String get loyaltyPoints => _t('အမှတ် (Points)', 'Loyalty points');
+  String get points => _t('အမှတ်', 'Points');
+  String get redeemPoints => _t('အမှတ် သုံးပါ', 'Redeem points');
+  String get pointsEarned => _t('ရသော အမှတ်', 'Points earned');
+  String get pointsRedeemed => _t('သုံးသော အမှတ်', 'Points redeemed');
+  String get pointsValue => _t('အမှတ် တန်ဖိုး', 'Points value');
+  String get creditLimitExceeded => _t(
+      'အကြွေး ကန့်သတ် ပမာဏ ကျော်နေသည်။ ရောင်း၍ မရပါ။',
+      'Credit limit exceeded. Sale not allowed.');
+  // --- Stocktake / reorder / bulk price / labels ---
+  String get stocktake => _t('လက်ကျန် ရေတွက်ပါ', 'Stocktake');
+  String get countedQty => _t('ရေတွက်ရသော အရေအတွက်', 'Counted quantity');
+  String get systemQty => _t('စာရင်းရှိ အရေအတွက်', 'System quantity');
+  String get variance => _t('ကွာခြားမှု', 'Variance');
+  String get applyStocktake =>
+      _t('ရေတွက်မှု အတည်ပြုပါ', 'Apply stocktake');
+  String get stocktakeConfirm => _t(
+      'ကွာခြားသော ကုန်ပစ္စည်းများ၏ လက်ကျန်ကို ရေတွက်ထားသည့်အတိုင်း ပြင်မည်။ ဆက်လုပ်မလား?',
+      'Stock of changed products will be set to the counted quantity. Continue?');
+  String get reorder => _t('ပြန်မှာရန်', 'Reorder');
+  String get suggestedQty => _t('မှာရန် အကြံပြု အရေအတွက်', 'Suggested quantity');
+  String get bulkPrice => _t('ဈေးနှုန်း အစုလိုက် ပြင်ပါ', 'Bulk price change');
+  String get percentChange => _t('ရာခိုင်နှုန်း ပြောင်းလဲမှု (+/- %)', 'Change (+/- %)');
+  String get bulkPriceConfirm => _t(
+      'ရွေးထားသော ကုန်ပစ္စည်းများ၏ ဈေးနှုန်းကို ပြောင်းမည်။ ဆက်လုပ်မလား?',
+      'Prices of the selected products will change. Continue?');
+  String get productsUpdated => _t('ကုန်ပစ္စည်း ပြင်ပြီးပါပြီ', 'Products updated');
+  String get printLabels => _t('အညွှန်း ပုံနှိပ်ပါ', 'Print labels');
+  String get shareLabels => _t('အညွှန်း မျှဝေပါ', 'Share labels');
+  // --- Thermal printer ---
+  String get thermalPrint => _t('Thermal ပုံနှိပ်ပါ', 'Thermal print');
+  String get printerIp => _t('ပုံနှိပ်စက် IP လိပ်စာ', 'Printer IP address');
+  String get printerIpHint => _t(
+      'ဥပမာ 192.168.1.50 (Thermal ပုံနှိပ်စက်၊ port 9100)',
+      'e.g. 192.168.1.50 (thermal printer, port 9100)');
+  String get testPrint => _t('စမ်းသပ် ပုံနှိပ်ပါ', 'Test print');
+  String get printFailed =>
+      _t('ပုံနှိပ်၍ မရပါ။ ပုံနှိပ်စက် စစ်ပါ။', 'Printing failed. Check the printer.');
+  String get printDone => _t('ပုံနှိပ်ပြီးပါပြီ', 'Printed');
+  // --- Cash drawer ---
+  String get openingFloat => _t('အဖွင့် ငွေသား', 'Opening float');
+  String get cashIn => _t('ငွေသား အဝင်', 'Cash in');
+  String get cashOut => _t('ငွေသား အထွက်', 'Cash out');
+  String get cashMovement => _t('ငွေသား အဝင်အထွက်', 'Cash movement');
+  String get addCashMovement =>
+      _t('ငွေသား အဝင်အထွက် ထည့်ပါ', 'Add cash movement');
+  // --- Reports extras ---
+  String get staffSales => _t('ဝန်ထမ်း အလိုက် အရောင်း', 'Sales by staff');
+  String get slowProducts => _t('အရောင်းနှေး ကုန်ပစ္စည်း', 'Slow-moving products');
+  String get purchaseHistory => _t('ဝယ်ယူမှု မှတ်တမ်း', 'Purchase history');
 }
