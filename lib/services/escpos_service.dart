@@ -1,0 +1,149 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:image/image.dart' as img;
+import 'package:printing/printing.dart';
+
+import '../domain/escpos.dart';
+import '../models/models.dart';
+import 'receipt_service.dart';
+
+/// Direct printing to a network (LAN) ESC/POS thermal printer.
+///
+/// The receipt PDF from [ReceiptService] is rasterised and sent as a
+/// raster bit image, because printer text mode cannot render Burmese.
+/// This talks to the printer over the shop LAN only (raw TCP port
+/// 9100); it is not a cloud/internet feature. Bluetooth printers are
+/// still out of scope for V1.
+///
+/// Uses `dart:io` sockets, which matches the V1 targets
+/// (Android / Windows / macOS).
+class EscPosService {
+  EscPosService._();
+
+  /// Standard raw-printing TCP port on network thermal printers.
+  static const int printerPort = 9100;
+
+  /// Printable width in dots of a typical 80 mm thermal printer.
+  /// Wider rasters are scaled down to this so nothing is clipped.
+  static const int _printerDots = 576;
+
+  /// Rows per GS v 0 raster band. Sending one huge raster can
+  /// overflow small printer buffers, so tall receipts go in bands.
+  static const int _bandRows = 256;
+
+  /// Prints [detail] to the printer at `settings.printerIp` and kicks
+  /// the cash drawer open afterwards.
+  ///
+  /// Throws [StateError] `printer_ip_not_set` when no printer IP is
+  /// configured, and [StateError] `thermal_print_failed: …` for any
+  /// connection/rendering failure, so the UI can show a clear message
+  /// and fall back to the system print dialog.
+  static Future<void> printReceiptNetwork({
+    required SaleDetail detail,
+    required ShopSettings settings,
+  }) async {
+    final ip = settings.printerIp.trim();
+    if (ip.isEmpty) {
+      throw StateError('printer_ip_not_set');
+    }
+    try {
+      final pdfBytes = await ReceiptService.buildReceiptPdf(
+        detail: detail,
+        settings: settings,
+      );
+      final rows = await _rasterizeFirstPage(pdfBytes);
+      final payload = BytesBuilder(copy: false)..add(escPosInit());
+      for (var start = 0; start < rows.length; start += _bandRows) {
+        final end =
+            start + _bandRows > rows.length ? rows.length : start + _bandRows;
+        payload.add(packRasterRows(rows.sublist(start, end)));
+      }
+      payload
+        ..add(escPosFeedLines(3))
+        ..add(escPosCut())
+        ..add(escPosDrawerKick());
+      await _send(ip, payload.toBytes());
+    } on StateError {
+      rethrow;
+    } catch (e) {
+      throw StateError('thermal_print_failed: $e');
+    }
+  }
+
+  /// Sends a short ASCII test page to the printer at [ip] so the shop
+  /// can check the IP/port without making a sale. ASCII only — printer
+  /// text mode cannot render Burmese (receipts print as raster).
+  static Future<void> testPrint(String ip) async {
+    final host = ip.trim();
+    if (host.isEmpty) {
+      throw StateError('printer_ip_not_set');
+    }
+    final payload = BytesBuilder(copy: false)
+      ..add(escPosInit())
+      ..add(escPosTextLine('Mm Shop test print'))
+      ..add(escPosTextLine('Network printer OK'))
+      ..add(escPosTextLine('IP: $host  Port: $printerPort'))
+      ..add(escPosFeedLines(3))
+      ..add(escPosCut());
+    try {
+      await _send(host, payload.toBytes());
+    } catch (e) {
+      throw StateError('thermal_print_failed: $e');
+    }
+  }
+
+  /// Rasterises page 1 of [pdfBytes] at 203 dpi (the native resolution
+  /// of most 80 mm thermal heads) into grayscale rows, scaling down
+  /// to the printable dot width and trimming blank paper at the end
+  /// of the fixed-height roll page.
+  static Future<List<List<int>>> _rasterizeFirstPage(
+    Uint8List pdfBytes,
+  ) async {
+    final raster =
+        await Printing.raster(pdfBytes, pages: const [0], dpi: 203).first;
+    final png = await raster.toPng();
+    var decoded = img.decodePng(png);
+    if (decoded == null) {
+      throw StateError('thermal_print_failed: could not decode receipt');
+    }
+    if (decoded.width > _printerDots) {
+      decoded = img.copyResize(decoded, width: _printerDots);
+    }
+
+    final rows = <List<int>>[
+      for (var y = 0; y < decoded.height; y++)
+        [
+          for (var x = 0; x < decoded.width; x++)
+            _luminance(decoded.getPixel(x, y)),
+        ],
+    ];
+
+    // The roll page has a fixed estimated height, so the tail is
+    // usually blank; keep a small white margin and drop the rest.
+    var lastInk = rows.length - 1;
+    while (lastInk > 0 && rows[lastInk].every((v) => v >= 128)) {
+      lastInk--;
+    }
+    final keep = lastInk + 9; // last ink row + 8 blank rows
+    return keep >= rows.length ? rows : rows.sublist(0, keep);
+  }
+
+  static int _luminance(img.Pixel pixel) =>
+      (0.299 * pixel.r + 0.587 * pixel.g + 0.114 * pixel.b).round();
+
+  static Future<void> _send(String ip, Uint8List bytes) async {
+    final socket = await Socket.connect(
+      ip,
+      printerPort,
+      timeout: const Duration(seconds: 5),
+    );
+    try {
+      socket.add(bytes);
+      await socket.flush();
+    } finally {
+      await socket.close();
+      socket.destroy();
+    }
+  }
+}

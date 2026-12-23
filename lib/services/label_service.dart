@@ -1,0 +1,157 @@
+import 'dart:typed_data';
+
+import 'package:barcode/barcode.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+
+import '../domain/money.dart';
+import '../models/models.dart';
+
+/// Printable product barcode labels as an A4 PDF grid (3 columns).
+///
+/// Each label shows the shop name, product name (Burmese font, same
+/// loading/fallback as the receipt service), retail price and a
+/// Code 128 barcode. Print on A4 sticker/label paper through the
+/// system print dialog, or share the PDF.
+class LabelService {
+  LabelService._();
+
+  static const String _fontAsset =
+      'assets/fonts/NotoSansMyanmar-Regular.ttf';
+
+  static const int _columns = 3;
+
+  static Future<pw.Font> _loadFont() async {
+    try {
+      final data = await rootBundle.load(_fontAsset);
+      return pw.Font.ttf(data);
+    } catch (_) {
+      return pw.Font.helvetica();
+    }
+  }
+
+  /// Barcode data for [product]: its own barcode when set (and
+  /// Code-128 encodable, i.e. printable ASCII), otherwise a stable
+  /// generated code from the product id, e.g. `MM000042`.
+  static String labelCode(Product product) {
+    final barcode = product.barcode.trim();
+    final encodable = barcode.isNotEmpty &&
+        barcode.codeUnits.every((unit) => unit >= 0x20 && unit <= 0x7E);
+    if (encodable) return barcode;
+    return 'MM${(product.id ?? 0).toString().padLeft(6, '0')}';
+  }
+
+  /// Builds the A4 label sheet PDF. Throws [ArgumentError] when
+  /// [products] is empty.
+  static Future<Uint8List> buildLabelsPdf({
+    required List<Product> products,
+    required ShopSettings settings,
+  }) async {
+    if (products.isEmpty) {
+      throw ArgumentError('no products to print labels for');
+    }
+    final font = await _loadFont();
+    final doc = pw.Document(
+      theme: pw.ThemeData.withFont(base: font, bold: font),
+    );
+
+    pw.Widget label(Product product) {
+      final name = product.variantLabel.isEmpty
+          ? product.name
+          : '${product.name} (${product.variantLabel})';
+      return pw.Container(
+        margin: const pw.EdgeInsets.all(4),
+        padding: const pw.EdgeInsets.all(6),
+        decoration: pw.BoxDecoration(
+          border: pw.Border.all(color: PdfColors.grey400, width: 0.5),
+          borderRadius: pw.BorderRadius.circular(4),
+        ),
+        child: pw.Column(
+          mainAxisSize: pw.MainAxisSize.min,
+          children: [
+            pw.Text(
+              settings.shopName,
+              maxLines: 1,
+              style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+            ),
+            pw.SizedBox(height: 2),
+            pw.Text(
+              name,
+              maxLines: 2,
+              textAlign: pw.TextAlign.center,
+              style: const pw.TextStyle(
+                fontSize: 11,
+                fontWeight: pw.FontWeight.bold,
+              ),
+            ),
+            pw.SizedBox(height: 2),
+            pw.Text(
+              '${formatMmk(product.retailPrice, settings.currencyLabel)}'
+              ' / ${product.baseUnit}',
+              style: const pw.TextStyle(fontSize: 11),
+            ),
+            pw.SizedBox(height: 4),
+            pw.BarcodeWidget(
+              barcode: Barcode.code128(),
+              data: labelCode(product),
+              width: 140,
+              height: 38,
+              drawText: true,
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Chunk into rows of [_columns] so MultiPage can break the sheet
+    // between rows instead of overflowing one page.
+    final rows = <pw.Widget>[];
+    for (var i = 0; i < products.length; i += _columns) {
+      final end =
+          i + _columns > products.length ? products.length : i + _columns;
+      final chunk = products.sublist(i, end);
+      rows.add(
+        pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            for (final product in chunk) pw.Expanded(child: label(product)),
+            // Keep the last row's labels the same width as the rest.
+            for (var pad = chunk.length; pad < _columns; pad++)
+              pw.Expanded(child: pw.SizedBox()),
+          ],
+        ),
+      );
+    }
+
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        build: (context) => rows,
+      ),
+    );
+    return doc.save();
+  }
+
+  /// Opens the platform print dialog with the label sheet.
+  static Future<void> printLabels({
+    required List<Product> products,
+    required ShopSettings settings,
+  }) async {
+    await Printing.layoutPdf(
+      name: 'labels',
+      format: PdfPageFormat.a4,
+      onLayout: (_) => buildLabelsPdf(products: products, settings: settings),
+    );
+  }
+
+  /// Shares the label sheet as a PDF file.
+  static Future<void> shareLabels({
+    required List<Product> products,
+    required ShopSettings settings,
+  }) async {
+    final bytes = await buildLabelsPdf(products: products, settings: settings);
+    await Printing.sharePdf(bytes: bytes, filename: 'labels.pdf');
+  }
+}
