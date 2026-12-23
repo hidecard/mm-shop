@@ -1,0 +1,56 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+build/
+coverage/
+
+# Symbolication / obfuscation
+app.*.symbols
+app.*.map.json
+
+# Android
+android/local.properties
+android/app/debug
+android/app/profile
+android/app/release
+# The Gradle wrapper is committed on purpose (CI + web upload need it).
+!android/gradlew
+!android/gradlew.bat
+!android/gradle/wrapper/gradle-wrapper.jar
+!android/gradle/wrapper/gradle-wrapper.properties
+
+# macOS / Windows
+macos/Pods/
+macos/Flutter/ephemeral/
+windows/flutter/ephemeral/
+windows/x64/
+windows/x86/
+
+# Secrets / signing - never commit
+*.keystore
+*.jks
+key.properties
+.env

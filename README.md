@@ -1,0 +1,108 @@
+# Mm Shop
+
+A fully offline point-of-sale (POS), inventory and credit-ledger app
+for small shops in Myanmar. One lifetime purchase, no subscription,
+no account, no cloud: everything is stored in a local SQLite
+database on the device, and the app makes no network calls in V1
+(the Android build does not even request the INTERNET permission).
+
+**မြန်မာလို အကျဉ်းချုပ်:** Mm Shop သည် မြန်မာနိုင်ငံရှိ ဆိုင်ငယ်များအတွက်
+အင်တာနက်မလိုဘဲ အသုံးပြုနိုင်သော အရောင်း၊ ပစ္စည်းစာရင်းနှင့် အကြွေးစာရင်း
+မှတ်တမ်းတင်သည့် app ဖြစ်သည်။ အချက်အလက်အားလုံးကို စက်ထဲမှာပဲ
+သိမ်းထားပြီး cloud သို့မဟုတ် account မလိုပါ။ တစ်ကြိမ်ဝယ်ယူပြီး
+တစ်သက်လုံး အသုံးပြုနိုင်ရန် ရည်ရွယ်ထားသည်။
+
+## Platforms
+
+- Android
+- Windows
+- macOS
+
+## Features (V1)
+
+- Dashboard with today's sales, low-stock and credit summaries
+- Fast POS checkout with barcode scanning (camera on Android/macOS,
+  USB barcode scanner keyboard input on Windows)
+- Products with multiple units (e.g. piece / pack / carton),
+  variants, barcodes and expiry dates
+- Stock tracking, stock adjustments and purchase orders from suppliers
+- Customers with credit (အကြွေး) ledger and payments
+- Suppliers and purchase history
+- Sales history with refunds and voids
+- Reports, including a daily close (end-of-day summary)
+- Staff accounts with PIN login, roles and an audit log
+- Shop settings (name, receipt details, currency display)
+- Backup / restore and CSV export/import
+- Built-in sample data to explore the app
+- Licence screen (placeholder in V1 — see Limitations)
+
+See [docs/FEATURES.md](docs/FEATURES.md) for the full checklist and
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the app is built.
+
+## Offline and lifetime positioning
+
+- **Fully offline in V1.** No cloud, no Firebase, no analytics, no
+  network calls. If the shop's internet is down, the till keeps
+  working.
+- **Lifetime, one-time.** V1 is designed as a single purchase with
+  no recurring fee and no account to maintain.
+- **Your data stays yours.** Backups and CSV exports are files you
+  control; nothing leaves the device unless you share a file
+  yourself.
+- **V2 note:** an optional online/sync version may come later. V1
+  deliberately ships without it, and the local database is designed
+  so sync can be added without throwing away existing data.
+
+## Build instructions
+
+You need the Flutter SDK (stable channel, Dart ^3.9.2).
+
+```sh
+flutter pub get
+
+# Run on a connected device / desktop
+flutter run
+
+# Release builds
+flutter build apk --release       # Android
+flutter build windows --release   # Windows (on a Windows machine)
+flutter build macos --release     # macOS (on a Mac)
+```
+
+CI (`.github/workflows/ci.yml`) runs analyze + tests, then builds
+all three platforms and uploads the artifacts.
+
+### First run / sample PINs
+
+On first run the app seeds clearly-labelled sample data so it can be
+explored immediately (removable in Settings). Sample staff PINs:
+**owner `1234`**, **cashier `1111`**. Change both PINs in
+Settings → Staff before using the app in a real shop.
+
+### Signing note
+
+V1 release APKs are **debug-signed** so CI artifacts install
+directly for testing. A real release keystore (kept outside the
+repo) must be configured before any store submission. Windows and
+macOS builds are likewise unsigned in V1.
+
+## Known limitations (V1)
+
+- **Camera barcode scanning** works where `mobile_scanner` supports
+  it (Android, macOS). On **Windows**, use a USB barcode scanner —
+  it types the barcode like a keyboard, and the POS search field
+  accepts it.
+- **Bluetooth thermal printers are not supported yet.** Receipts go
+  through the system print dialog or PDF export/share.
+- **Licence is a placeholder.** The licence screen exists, but V1
+  does not enforce activation; real licence issuing/verification is
+  a later step.
+- **No sync between devices.** Each device has its own database;
+  move data with backup/restore files.
+- App icons are placeholders carried over from project scaffolding
+  and still need final Mm Shop artwork.
+
+## Licence
+
+MIT — see [LICENSE](LICENSE). Bundled font and package notices are
+in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
