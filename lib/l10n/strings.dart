@@ -1,0 +1,228 @@
+/// Burmese-first UI strings. [en] false = Myanmar (default), true = English.
+class Strings {
+  final bool en;
+  const Strings(this.en);
+  factory Strings.of(String lang) => Strings(lang == 'en');
+
+  String _t(String my, String enText) => en ? enText : my;
+
+  String get appName => _t('Mm Shop POS', 'Mm Shop POS');
+  String get dashboard => _t('ပင်မစာမျက်နှာ', 'Dashboard');
+  String get pos => _t('အရောင်း (POS)', 'POS');
+  String get products => _t('ကုန်ပစ္စည်း', 'Products');
+  String get stock => _t('လက်ကျန် / အဝင်', 'Stock');
+  String get customers => _t('ဖောက်သည်', 'Customers');
+  String get suppliers => _t('ပစ္စည်းသွင်းသူ', 'Suppliers');
+  String get sales => _t('အရောင်းမှတ်တမ်း', 'Sales');
+  String get reports => _t('အစီရင်ခံစာ', 'Reports');
+  String get settings => _t('ဆက်တင်', 'Settings');
+  String get more => _t('နောက်ထပ်', 'More');
+  String get search => _t('ရှာပါ', 'Search');
+  String get searchHint => _t('အမည် သို့မဟုတ် ဘားကုဒ် ရှာပါ', 'Search name or barcode');
+  String get barcode => _t('ဘားကုဒ်', 'Barcode');
+  String get scanBarcode => _t('ဘားကုဒ် စကင်ဖတ်ပါ', 'Scan barcode');
+  String get cart => _t('ဈေးခြင်း', 'Cart');
+  String get checkout => _t('ငွေရှင်းမည်', 'Checkout');
+  String get total => _t('စုစုပေါင်း', 'Total');
+  String get subtotal => _t('အခွန်မပါ စုစုပေါင်း', 'Subtotal');
+  String get discount => _t('လျှော့ဈေး', 'Discount');
+  String get tax => _t('အခွန်', 'Tax');
+  String get paid => _t('ပေးငွေ', 'Paid');
+  String get change => _t('အမ်းငွေ', 'Change');
+  String get cash => _t('လက်ငင်း', 'Cash');
+  String get credit => _t('အကြွေး', 'Credit');
+  String get add => _t('ထည့်ပါ', 'Add');
+  String get edit => _t('ပြင်ပါ', 'Edit');
+  String get delete => _t('ဖျက်ပါ', 'Delete');
+  String get save => _t('သိမ်းပါ', 'Save');
+  String get cancel => _t('မလုပ်တော့ပါ', 'Cancel');
+  String get confirm => _t('အတည်ပြုပါ', 'Confirm');
+  String get close => _t('ပိတ်ပါ', 'Close');
+  String get done => _t('ပြီးပါပြီ', 'Done');
+  String get yes => _t('ဟုတ်ကဲ့', 'Yes');
+  String get no => _t('မဟုတ်ပါ', 'No');
+  String get todaySales => _t('ယနေ့ အရောင်း', "Today's sales");
+  String get profit => _t('အမြတ် (ခန့်မှန်း)', 'Profit (estimate)');
+  String get saleCount => _t('အရောင်း အကြိမ်ရေ', 'Number of sales');
+  String get lowStock => _t('လက်ကျန်နည်း', 'Low stock');
+  String get expiring => _t('သက်တမ်းကုန်ခါနီး', 'Expiring soon');
+  String get creditOutstanding => _t('ရရန်ရှိ အကြွေး', 'Credit outstanding');
+  String get supplierOwed => _t('ပေးရန်ရှိ', 'Owed to suppliers');
+  String get stockValue => _t('လက်ကျန် တန်ဖိုး', 'Stock value');
+  String get name => _t('အမည်', 'Name');
+  String get nameEn => _t('အင်္ဂလိပ် အမည်', 'English name');
+  String get phone => _t('ဖုန်း', 'Phone');
+  String get address => _t('လိပ်စာ', 'Address');
+  String get category => _t('အမျိုးအစား', 'Category');
+  String get allCategories => _t('အမျိုးအစား အားလုံး', 'All categories');
+  String get costPrice => _t('ဝယ်ဈေး', 'Cost price');
+  String get retailPrice => _t('လက်လီဈေး', 'Retail price');
+  String get wholesalePrice => _t('လက်ကားဈေး', 'Wholesale price');
+  String get wholesale => _t('လက်ကား', 'Wholesale');
+  String get retail => _t('လက်လီ', 'Retail');
+  String get price => _t('ဈေးနှုန်း', 'Price');
+  String get qty => _t('အရေအတွက်', 'Quantity');
+  String get unit => _t('ယူနစ်', 'Unit');
+  String get baseUnit => _t('အခြေခံ ယူနစ်', 'Base unit');
+  String get units => _t('အခြား ယူနစ်များ', 'Other units');
+  String get unitName => _t('ယူနစ် အမည် (ဥပမာ ဒါဇင်)', 'Unit name (e.g. dozen)');
+  String get unitFactor => _t('အခြေခံ ယူနစ် အရေအတွက်', 'Base units per unit');
+  String get stockQty => _t('လက်ကျန် အရေအတွက်', 'Stock quantity');
+  String get lowStockThreshold => _t('လက်ကျန်နည်း သတိပေး ပမာဏ', 'Low-stock alert at');
+  String get expiryDate => _t('သက်တမ်းကုန် ရက်', 'Expiry date');
+  String get variant => _t('အမျိုးကွဲ (အရွယ်/အရောင်)', 'Variant (size/colour)');
+  String get active => _t('ရောင်းချနေသည်', 'Active');
+  String get inactive => _t('မရောင်းတော့ပါ', 'Inactive');
+  String get sample => _t('နမူနာ', 'Sample');
+  String get sampleData => _t('နမူနာ ဒေတာ', 'Sample data');
+  String get sampleDataNote => _t(
+      'နမူနာ ဒေတာ ပါဝင်နေသည်။ စတင်အသုံးပြုရန် ဖျက်နိုင်ပါသည်။',
+      'Sample data is present. Clear it before real use.');
+  String get clearSampleData => _t('နမူနာ ဒေတာ ဖျက်ပါ', 'Clear sample data');
+  String get noData => _t('ဒေတာ မရှိသေးပါ', 'No data yet');
+  String get loading => _t('ဖွင့်နေသည်…', 'Loading…');
+  String get error => _t('အမှားတစ်ခု ဖြစ်သွားသည်', 'Something went wrong');
+  String get retry => _t('ထပ်စမ်းပါ', 'Retry');
+  String get refresh => _t('ပြန်ဖွင့်ပါ', 'Refresh');
+  String get login => _t('ဝင်ပါ', 'Sign in');
+  String get logout => _t('ထွက်ပါ', 'Sign out');
+  String get enterPin => _t('PIN နံပါတ် ရိုက်ပါ', 'Enter your PIN');
+  String get wrongPin => _t('PIN မှားနေသည်။ ထပ်စမ်းပါ။', 'Wrong PIN. Try again.');
+  String get samplePinHint => _t(
+      'နမူနာ PIN — ဆိုင်ရှင်: 1234 · ငွေကိုင်: 1111',
+      'Sample PINs — Owner: 1234 · Cashier: 1111');
+  String get owner => _t('ဆိုင်ရှင်', 'Owner');
+  String get cashier => _t('ငွေကိုင်', 'Cashier');
+  String get staff => _t('ဝန်ထမ်း', 'Staff');
+  String get role => _t('ရာထူး', 'Role');
+  String get pin => _t('PIN', 'PIN');
+  String get paymentMethod => _t('ငွေပေးချေ နည်း', 'Payment method');
+  String get customer => _t('ဖောက်သည်', 'Customer');
+  String get walkInCustomer => _t('သာမန် ဖောက်သည်', 'Walk-in customer');
+  String get selectCustomer => _t('ဖောက်သည် ရွေးပါ', 'Select customer');
+  String get creditNeedsCustomer =>
+      _t('အကြွေးအတွက် ဖောက်သည် ရွေးရမည်', 'Credit needs a customer');
+  String get creditLimit => _t('အကြွေး ကန့်သတ် ပမာဏ', 'Credit limit');
+  String get balance => _t('လက်ကျန်', 'Balance');
+  String get takeCredit => _t('အကြွေး ယူပါ', 'Give credit');
+  String get repay => _t('အကြွေး ဆပ်ပါ', 'Repay');
+  String get ledger => _t('မှတ်တမ်း', 'Ledger');
+  String get note => _t('မှတ်ချက်', 'Note');
+  String get amount => _t('ပမာဏ', 'Amount');
+  String get date => _t('ရက်စွဲ', 'Date');
+  String get receipt => _t('ပြေစာ', 'Receipt');
+  String get receiptNo => _t('ပြေစာ နံပါတ်', 'Receipt no.');
+  String get print => _t('ပုံနှိပ်ပါ', 'Print');
+  String get sharePdf => _t('PDF မျှဝေပါ', 'Share PDF');
+  String get holdCart => _t('ဈေးခြင်း ခဏသိမ်းပါ', 'Hold cart');
+  String get heldCarts => _t('သိမ်းထားသော ဈေးခြင်းများ', 'Held carts');
+  String get resume => _t('ပြန်ယူပါ', 'Resume');
+  String get cartEmpty => _t('ဈေးခြင်း ဗလာ ဖြစ်နေသည်', 'Cart is empty');
+  String get addToCart => _t('ဈေးခြင်းထဲ ထည့်ပါ', 'Add to cart');
+  String get notFound => _t('မတွေ့ပါ', 'Not found');
+  String get productNotFound =>
+      _t('ကုန်ပစ္စည်း မတွေ့ပါ', 'Product not found');
+  String get insufficientStock => _t('လက်ကျန် မလောက်ပါ', 'Not enough stock');
+  String get overrideStock => _t(
+      'လက်ကျန်ထက် များနေသည်။ ဆက်ရောင်းမလား?',
+      'Quantity is more than stock. Sell anyway?');
+  String get quickCash => _t('ငွေသား အမြန်', 'Quick cash');
+  String get exact => _t('အတိအကျ', 'Exact');
+  String get discountPercent => _t('လျှော့ဈေး %', 'Discount %');
+  String get discountAmount => _t('လျှော့ဈေး ပမာဏ', 'Discount amount');
+  String get refund => _t('ငွေပြန်အမ်းပါ', 'Refund');
+  String get voidSale => _t('အရောင်း ပယ်ဖျက်ပါ', 'Void sale');
+  String get completed => _t('ပြီးဆုံး', 'Completed');
+  String get refunded => _t('ငွေပြန်အမ်းပြီး', 'Refunded');
+  String get voided => _t('ပယ်ဖျက်ပြီး', 'Voided');
+  String get reason => _t('အကြောင်းရင်း', 'Reason');
+  String get today => _t('ယနေ့', 'Today');
+  String get thisWeek => _t('ဒီအပတ်', 'This week');
+  String get thisMonth => _t('ဒီလ', 'This month');
+  String get customRange => _t('ရက် ရွေးပါ', 'Custom range');
+  String get all => _t('အားလုံး', 'All');
+  String get dailyClose => _t('နေ့စဉ် စာရင်းပိတ်', 'Daily close');
+  String get cashExpected => _t('လက်ငင်း ရှိရမည်', 'Cash expected');
+  String get cashCounted => _t('ရေတွက်ရသော လက်ငင်း', 'Cash counted');
+  String get difference => _t('ကွာခြားမှု', 'Difference');
+  String get creditGiven => _t('ပေးသော အကြွေး', 'Credit given');
+  String get refunds => _t('ငွေပြန်အမ်း', 'Refunds');
+  String get byPaymentMethod =>
+      _t('ငွေပေးချေ နည်းအလိုက်', 'By payment method');
+  String get topProducts => _t('အရောင်းရဆုံး ကုန်ပစ္စည်း', 'Top products');
+  String get monthlySummary => _t('လစဉ် အကျဉ်းချုပ်', 'Monthly summary');
+  String get rangeSummary => _t('ကာလ အကျဉ်းချုပ်', 'Range summary');
+  String get exportCsv => _t('CSV ထုတ်ပါ', 'Export CSV');
+  String get importCsv => _t('CSV သွင်းပါ', 'Import CSV');
+  String get purchaseIn => _t('ကုန်ပစ္စည်း အဝင်', 'Purchase in');
+  String get purchases => _t('အဝင် မှတ်တမ်း', 'Purchases');
+  String get movements => _t('လက်ကျန် အပြောင်းအလဲ', 'Stock movements');
+  String get adjustStock => _t('လက်ကျန် ပြင်ပါ', 'Adjust stock');
+  String get deltaQty => _t('ပြောင်းလဲမည့် အရေအတွက် (+/-)', 'Change (+/-)');
+  String get supplier => _t('ပစ္စည်းသွင်းသူ', 'Supplier');
+  String get selectSupplier => _t('ပစ္စည်းသွင်းသူ ရွေးပါ', 'Select supplier');
+  String get paySupplier => _t('ငွေ ပေးချေပါ', 'Pay supplier');
+  String get owed => _t('ပေးရန်ရှိ', 'Owed');
+  String get shopName => _t('ဆိုင် အမည်', 'Shop name');
+  String get shopInfo => _t('ဆိုင် အချက်အလက်', 'Shop info');
+  String get receiptHeader => _t('ပြေစာ အပေါ်စာ', 'Receipt header');
+  String get receiptFooter => _t('ပြေစာ အောက်စာ', 'Receipt footer');
+  String get taxPercent => _t('အခွန် %', 'Tax %');
+  String get currencyLabel => _t('ငွေကြေး အမည်', 'Currency label');
+  String get language => _t('ဘာသာစကား', 'Language');
+  String get myanmar => _t('မြန်မာ', 'Myanmar');
+  String get english => _t('English', 'English');
+  String get backup => _t('အရန်သိမ်း (Backup)', 'Backup');
+  String get backupExport => _t('Backup ထုတ်ပါ', 'Export backup');
+  String get backupRestore => _t('Backup ပြန်သွင်းပါ', 'Restore backup');
+  String get lastBackup => _t('နောက်ဆုံး Backup', 'Last backup');
+  String get never => _t('မလုပ်ရသေးပါ', 'Never');
+  String get backupReminder => _t(
+      'Backup မလုပ်တာ ကြာပါပြီ။ အခု Backup ထုတ်ပါ။',
+      'No recent backup. Export one now.');
+  String get backupDone => _t('Backup ထုတ်ပြီးပါပြီ', 'Backup exported');
+  String get restoreDone => _t('Backup ပြန်သွင်းပြီးပါပြီ', 'Backup restored');
+  String get restoreWarning => _t(
+      'လက်ရှိ ဒေတာအားလုံး Backup ဖိုင်ထဲက ဒေတာဖြင့် အစားထိုးမည်။ ဆက်လုပ်မလား?',
+      'All current data will be replaced by the backup. Continue?');
+  String get auditLog => _t('လုပ်ဆောင်ချက် မှတ်တမ်း', 'Audit log');
+  String get licence => _t('လိုင်စင်', 'Licence');
+  String get licenceKey => _t('လိုင်စင် သော့', 'Licence key');
+  String get licenceNote => _t(
+      'တစ်သက်သာ လိုင်စင် — အင်တာနက် မလိုပါ။ လိုင်စင် မရှိလည်း လုပ်ဆောင်ချက် အားလုံး သုံးနိုင်သည်။',
+      'Lifetime licence — no internet needed. All features work without a key.');
+  String get licenceValid => _t('လိုင်စင် ပုံစံ မှန်သည်', 'Licence format looks valid');
+  String get licenceInvalid =>
+      _t('လိုင်စင် ပုံစံ မမှန်ပါ', 'Licence format is not valid');
+  String get about => _t('အကြောင်း', 'About');
+  String get version => _t('ဗားရှင်း', 'Version');
+  String get offlineNote => _t(
+      'အင်တာနက် မလိုဘဲ အလုပ်လုပ်သည်။ ဒေတာ ဒီစက်ထဲမှာပဲ ရှိသည်။',
+      'Works fully offline. Data stays on this device.');
+  String get ownerOnly => _t('ဆိုင်ရှင်သာ လုပ်နိုင်သည်', 'Owner only');
+  String get deleteConfirm => _t('ဖျက်မှာ သေချာလား?', 'Delete for sure?');
+  String get saved => _t('သိမ်းပြီးပါပြီ', 'Saved');
+  String get deleted => _t('ဖျက်ပြီးပါပြီ', 'Deleted');
+  String get required => _t('ဖြည့်ရမည်', 'Required');
+  String get invalidNumber => _t('နံပါတ် မမှန်ပါ', 'Invalid number');
+  String get overdue => _t('ကျော်လွန်', 'Overdue');
+  String get addProduct => _t('ကုန်ပစ္စည်း ထည့်ပါ', 'Add product');
+  String get editProduct => _t('ကုန်ပစ္စည်း ပြင်ပါ', 'Edit product');
+  String get addCustomer => _t('ဖောက်သည် ထည့်ပါ', 'Add customer');
+  String get addSupplier => _t('ပစ္စည်းသွင်းသူ ထည့်ပါ', 'Add supplier');
+  String get addStaff => _t('ဝန်ထမ်း ထည့်ပါ', 'Add staff');
+  String get addCategory => _t('အမျိုးအစား ထည့်ပါ', 'Add category');
+  String get categories => _t('အမျိုးအစားများ', 'Categories');
+  String get saleDetail => _t('အရောင်း အသေးစိတ်', 'Sale detail');
+  String get actor => _t('လုပ်သူ', 'By');
+  String get torch => _t('ဓာတ်မီး', 'Torch');
+  String get cameraPermission => _t(
+      'ကင်မရာ ခွင့်ပြုချက် လိုအပ်သည်။ ဆက်တင်ထဲတွင် ခွင့်ပြုပါ။',
+      'Camera permission is needed. Allow it in system settings.');
+  String get holdName => _t('ဈေးခြင်း အမည်', 'Cart name');
+  String get selectUnit => _t('ယူနစ် ရွေးပါ', 'Select unit');
+  String get editPrice => _t('ဈေးနှုန်း ပြင်ပါ', 'Edit price');
+  String get remainingCredit => _t('အကြွေး ကျန်', 'Credit remaining');
+  String get year => _t('နှစ်', 'Year');
+  String get month => _t('လ', 'Month');
+}
