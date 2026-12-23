@@ -1,0 +1,975 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import '../domain/cart.dart';
+import '../domain/money.dart';
+import '../domain/payments.dart';
+import '../models/models.dart';
+import '../services/escpos_service.dart';
+import '../services/receipt_service.dart';
+import '../state/app_state.dart';
+import '../widgets/common.dart';
+import 'scanner_screen.dart';
+
+class PosScreen extends StatefulWidget {
+  const PosScreen({super.key});
+
+  @override
+  State<PosScreen> createState() => _PosScreenState();
+}
+
+class _PosScreenState extends State<PosScreen> {
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+  final _search = TextEditingController();
+  final _discount = TextEditingController();
+  final _paid = TextEditingController();
+  final _paid2 = TextEditingController();
+  final _redeem = TextEditingController();
+
+  List<Product> _products = [];
+  List<Category> _categories = [];
+  Map<int, List<ProductUnit>> _units = {};
+  List<Customer> _customers = [];
+  bool _loading = true;
+  Object? _error;
+  int _seenRevision = -1;
+
+  int? _categoryId;
+  bool _wholesale = false;
+  bool _discountIsPercent = true;
+  final List<CartLine> _cart = [];
+  PaymentMethod _method = PaymentMethod.cash;
+  bool _split = false;
+  PaymentMethod _method2 = PaymentMethod.kbzPay;
+  Customer? _customer;
+  bool _checkingOut = false;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _discount.dispose();
+    _paid.dispose();
+    _paid2.dispose();
+    _redeem.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load(AppState state) async {
+    try {
+      final results = await Future.wait<dynamic>([
+        state.repo.listProducts(),
+        state.repo.listCategories(),
+        state.repo.allUnits(),
+        state.repo.listCustomers(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _products = results[0] as List<Product>;
+        _categories = results[1] as List<Category>;
+        _units = results[2] as Map<int, List<ProductUnit>>;
+        _customers = results[3] as List<Customer>;
+        _loading = false;
+        _error = null;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = e;
+        });
+      }
+    }
+  }
+
+  int _basePrice(Product p) => _wholesale ? p.wholesalePrice : p.retailPrice;
+
+  Future<void> _addProduct(Product product) async {
+    final state = AppScope.of(context);
+    final units = _units[product.id] ?? const <ProductUnit>[];
+    ProductUnit? unit;
+    var price = _basePrice(product);
+    if (units.isNotEmpty) {
+      final choice = await showDialog<int>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: Text(state.s.selectUnit),
+          children: [
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, -1),
+              child: ListTile(
+                title: Text(product.baseUnit),
+                trailing: MoneyText(price,
+                    label: state.settings.currencyLabel),
+              ),
+            ),
+            for (var i = 0; i < units.length; i++)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx, i),
+                child: ListTile(
+                  title: Text(
+                      '${units[i].name} (${formatQty(units[i].factor)} ${product.baseUnit})'),
+                  trailing: MoneyText(units[i].price,
+                      label: state.settings.currencyLabel),
+                ),
+              ),
+          ],
+        ),
+      );
+      if (choice == null || !mounted) return;
+      if (choice >= 0) {
+        unit = units[choice];
+        price = unit.price;
+      }
+    }
+    setState(() {
+      final i = _cart.indexWhere(
+          (l) => l.product.id == product.id && l.unit?.id == unit?.id);
+      if (i >= 0) {
+        _cart[i] = _cart[i].copyWith(qty: _cart[i].qty + 1);
+      } else {
+        _cart.add(CartLine(
+            product: product, unit: unit, qty: 1, unitPrice: price));
+      }
+    });
+  }
+
+  Future<void> _lookupBarcode(String code) async {
+    final state = AppScope.of(context);
+    final trimmed = code.trim();
+    if (trimmed.isEmpty) return;
+    final product = await state.repo.productByBarcode(trimmed);
+    if (!mounted) return;
+    if (product != null) {
+      _search.clear();
+      setState(() {});
+      await _addProduct(product);
+    } else {
+      // Fall back to name search with the typed text.
+      final matches = _products
+          .where((p) =>
+              p.name.toLowerCase().contains(trimmed.toLowerCase()) ||
+              p.nameEn.toLowerCase().contains(trimmed.toLowerCase()))
+          .toList();
+      if (matches.length == 1) {
+        _search.clear();
+        setState(() {});
+        await _addProduct(matches.first);
+      } else if (matches.isEmpty) {
+        showSnack(context, state.s.productNotFound);
+      } else {
+        setState(() {});
+      }
+    }
+  }
+
+  Future<void> _scan() async {
+    final code = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const ScannerScreen()),
+    );
+    if (code != null && mounted) await _lookupBarcode(code);
+  }
+
+  int get _discountAmount {
+    final subtotal = _cart.fold(0, (sum, l) => sum + l.lineTotal);
+    if (_discountIsPercent) {
+      final percent = int.tryParse(_discount.text.trim()) ?? 0;
+      return percentDiscount(subtotal, percent);
+    }
+    return parseMmk(_discount.text) ?? 0;
+  }
+
+  /// Points the cashier typed, clamped to the customer's balance.
+  int get _redeemPoints {
+    final raw = int.tryParse(_redeem.text.trim()) ?? 0;
+    final available = _customer?.points ?? 0;
+    if (raw <= 0 || available <= 0) return 0;
+    return raw > available ? available : raw;
+  }
+
+  CartTotals _totals(AppState state) => calculateCart(
+        _cart,
+        // Loyalty redeem value rides on top of the manual discount;
+        // calculateCart caps the combined discount at the subtotal.
+        discountAmount: _discountAmount + loyaltyRedeemValue(_redeemPoints),
+        taxPercent: state.settings.taxPercent,
+      );
+
+  Future<void> _pickCustomer() async {
+    final state = AppScope.of(context);
+    final picked = await showDialog<Customer?>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(state.s.selectCustomer),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, null),
+            child: ListTile(title: Text(state.s.walkInCustomer)),
+          ),
+          for (final c in _customers)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, c),
+              child: ListTile(
+                title: Text(c.name),
+                subtitle: Text(c.phone),
+                trailing: MoneyText(c.balance,
+                    label: state.settings.currencyLabel),
+              ),
+            ),
+        ],
+      ),
+    );
+    // SimpleDialog returns null both for walk-in and dismiss; only apply
+    // when a customer was chosen, walk-in clears via the clear button.
+    if (picked != null && mounted) setState(() => _customer = picked);
+  }
+
+  Future<void> _holdCart() async {
+    final state = AppScope.of(context);
+    if (_cart.isEmpty) return;
+    final name = await promptText(context,
+        s: state.s, title: state.s.holdCart, label: state.s.holdName);
+    if (name == null || name.isEmpty || !mounted) return;
+    await state.repo
+        .saveHeldCart(name, jsonEncode(_cart.map((l) => l.toJson()).toList()));
+    if (!mounted) return;
+    setState(() {
+      _cart.clear();
+      _discount.clear();
+      _paid.clear();
+      _paid2.clear();
+      _redeem.clear();
+      _split = false;
+      _customer = null;
+    });
+    showSnack(context, state.s.saved);
+  }
+
+  Future<void> _resumeHeld() async {
+    final state = AppScope.of(context);
+    final held = await state.repo.listHeldCarts();
+    if (!mounted) return;
+    if (held.isEmpty) {
+      showSnack(context, state.s.noData);
+      return;
+    }
+    final picked = await showDialog<HeldCart>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(state.s.heldCarts),
+        content: SizedBox(
+          width: 420,
+          child: ListView(
+            shrinkWrap: true,
+            children: held
+                .map((h) => ListTile(
+                      title: Text(h.name),
+                      subtitle: Text(fmtDateTime(h.createdAt)),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () async {
+                          await state.repo.deleteHeldCart(h.id ?? 0);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        },
+                      ),
+                      onTap: () => Navigator.pop(ctx, h),
+                    ))
+                .toList(),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(state.s.cancel)),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    try {
+      final decoded = jsonDecode(picked.linesJson) as List<dynamic>;
+      final lines = <CartLine>[];
+      for (final raw in decoded) {
+        final map = Map<String, dynamic>.from(raw as Map);
+        final productId = (map['productId'] ?? map['product_id'] ?? map['id'])
+            as int?;
+        if (productId == null) continue;
+        final product = await state.repo.productById(productId);
+        if (product != null) lines.add(CartLine.fromJson(map, product));
+      }
+      if (!mounted) return;
+      setState(() {
+        _cart
+          ..clear()
+          ..addAll(lines);
+      });
+      await state.repo.deleteHeldCart(picked.id ?? 0);
+    } catch (e) {
+      if (mounted) showSnack(context, '${state.s.error}: $e');
+    }
+  }
+
+  Future<void> _checkout() async {
+    final state = AppScope.of(context);
+    final s = state.s;
+    if (_cart.isEmpty || _checkingOut) return;
+    if ((_method == PaymentMethod.credit ||
+            (_split && _method2 == PaymentMethod.credit)) &&
+        _customer == null) {
+      showSnack(context, s.creditNeedsCustomer);
+      return;
+    }
+    // Stock check, aggregated per product in base units.
+    final needed = <int, int>{};
+    for (final line in _cart) {
+      final pid = line.product.id ?? 0;
+      needed[pid] = (needed[pid] ?? 0) + line.baseQty;
+    }
+    final short = _cart
+        .map((l) => l.product)
+        .toSet()
+        .where((p) => (needed[p.id ?? 0] ?? 0) > p.stockBaseQty)
+        .toList();
+    if (short.isNotEmpty) {
+      if (!state.isOwner) {
+        showSnack(context,
+            '${s.insufficientStock}: ${short.map((p) => p.name).join(', ')}');
+        return;
+      }
+      final ok = await confirmDialog(context,
+          s: s,
+          title: s.insufficientStock,
+          message:
+              '${short.map((p) => p.name).join(', ')}\n${s.overrideStock}');
+      if (!ok || !mounted) return;
+    }
+    final totals = _totals(state);
+    final redeemRaw = int.tryParse(_redeem.text.trim()) ?? 0;
+    if (redeemRaw < 0 || redeemRaw > (_customer?.points ?? 0)) {
+      showSnack(context, '${s.redeemPoints}: ${s.invalidNumber}');
+      return;
+    }
+    final paid1 = _paid.text.trim().isEmpty
+        ? (_split || _method == PaymentMethod.credit ? 0 : totals.total)
+        : (parseMmk(_paid.text) ?? 0);
+    final paid2 = _split ? (parseMmk(_paid2.text) ?? 0) : 0;
+    final paid = paid1 + paid2;
+    final hasCredit = _method == PaymentMethod.credit ||
+        (_split && _method2 == PaymentMethod.credit);
+    if (!hasCredit && paid < totals.total) {
+      showSnack(context, '${s.paid}: ${s.invalidNumber}');
+      return;
+    }
+    final splits = _split
+        ? <PaymentSplit>[
+            if (paid1 > 0) PaymentSplit(_method, paid1),
+            if (paid2 > 0) PaymentSplit(_method2, paid2),
+          ]
+        : null;
+    setState(() => _checkingOut = true);
+    try {
+      final sale = await state.repo.checkout(
+        lines: List.of(_cart),
+        discountAmount: totals.discountAmount,
+        taxPercent: state.settings.taxPercent,
+        paymentMethod: _method,
+        paidAmount: paid,
+        payments: splits,
+        redeemPoints: _redeemPoints,
+        customerId: _customer?.id,
+        actor: state.actor,
+        note: '',
+      );
+      final detail = await state.repo.saleDetail(sale.id ?? 0);
+      if (!mounted) return;
+      final linesSnapshot = List<CartLine>.of(_cart);
+      setState(() {
+        _cart.clear();
+        _discount.clear();
+        _paid.clear();
+        _paid2.clear();
+        _redeem.clear();
+        _split = false;
+        _customer = null;
+        _method = PaymentMethod.cash;
+        _method2 = PaymentMethod.kbzPay;
+      });
+      state.bump();
+      await _showReceipt(state, sale, detail, linesSnapshot);
+    } on StateError catch (e) {
+      if (!mounted) return;
+      if (e.message.contains('credit_limit_exceeded')) {
+        showSnack(context, s.creditLimitExceeded);
+      } else {
+        showSnack(context, '${s.error}: $e');
+      }
+    } catch (e) {
+      if (mounted) showSnack(context, '${s.error}: $e');
+    } finally {
+      if (mounted) setState(() => _checkingOut = false);
+    }
+  }
+
+  Future<void> _showReceipt(AppState state, Sale sale, SaleDetail? detail,
+      List<CartLine> lines) async {
+    final s = state.s;
+    final label = state.settings.currencyLabel;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Text('${s.receipt} ${sale.receiptNo}'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(state.settings.shopName,
+                    style: Theme.of(ctx).textTheme.titleMedium),
+                Text(fmtDateTime(sale.createdAt)),
+                if (sale.customerName.isNotEmpty) Text(sale.customerName),
+                const Divider(),
+                for (final line in lines)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: Text(line.product.name),
+                    subtitle: Text(
+                        '${formatQty(line.qty)} ${line.unitName} × ${formatMmk(line.unitPrice, label)}'),
+                    trailing: MoneyText(line.lineTotal, label: label),
+                  ),
+                const Divider(),
+                InfoRow(
+                    label: s.subtotal,
+                    value: MoneyText(sale.subtotal, label: label)),
+                if (sale.discountAmount > 0)
+                  InfoRow(
+                      label: s.discount,
+                      value: MoneyText(-sale.discountAmount, label: label)),
+                if (sale.taxAmount > 0)
+                  InfoRow(
+                      label: s.tax,
+                      value: MoneyText(sale.taxAmount, label: label)),
+                InfoRow(
+                    label: s.total,
+                    bold: true,
+                    value: MoneyText(sale.total, label: label)),
+                InfoRow(
+                    label: s.paid,
+                    value: MoneyText(sale.paidAmount, label: label)),
+                InfoRow(
+                    label: s.change,
+                    value: MoneyText(sale.changeAmount, label: label)),
+                if (detail != null && detail.payments.length > 1) ...[
+                  for (final payment in detail.payments)
+                    InfoRow(
+                        label: payment.method.label(s.en),
+                        value: MoneyText(payment.amount, label: label)),
+                ] else
+                  InfoRow(
+                      label: s.paymentMethod,
+                      value: Text(sale.paymentMethod.label(s.en))),
+                if (sale.pointsRedeemed > 0)
+                  InfoRow(
+                      label: s.pointsRedeemed,
+                      value: Text(formatQty(sale.pointsRedeemed))),
+                if (sale.pointsEarned > 0)
+                  InfoRow(
+                      label: s.pointsEarned,
+                      value: Text(formatQty(sale.pointsEarned))),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          if (detail != null) ...[
+            TextButton.icon(
+              icon: const Icon(Icons.print_outlined),
+              label: Text(s.print),
+              onPressed: () => ReceiptService.printReceipt(
+                  detail: detail, settings: state.settings),
+            ),
+            if (state.settings.printerIp.isNotEmpty)
+              TextButton.icon(
+                icon: const Icon(Icons.print_outlined),
+                label: Text(s.thermalPrint),
+                onPressed: () async {
+                  try {
+                    await EscPosService.printReceiptNetwork(
+                        detail: detail, settings: state.settings);
+                    if (ctx.mounted) showSnack(ctx, s.printDone);
+                  } catch (_) {
+                    if (ctx.mounted) showSnack(ctx, s.printFailed);
+                  }
+                },
+              ),
+            TextButton.icon(
+              icon: const Icon(Icons.share_outlined),
+              label: Text(s.sharePdf),
+              onPressed: () => ReceiptService.shareReceiptPdf(
+                  detail: detail, settings: state.settings),
+            ),
+          ],
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.done),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _cartPanel(AppState state) {
+    final s = state.s;
+    final label = state.settings.currencyLabel;
+    final totals = _totals(state);
+    final paid1 = _paid.text.trim().isEmpty
+        ? (_split || _method == PaymentMethod.credit ? 0 : totals.total)
+        : (parseMmk(_paid.text) ?? 0);
+    final paid2 = _split ? (parseMmk(_paid2.text) ?? 0) : 0;
+    final paid = paid1 + paid2;
+    final change = changeFor(total: totals.total, paid: paid);
+    return Column(
+      children: [
+        ListTile(
+          leading: const Icon(Icons.shopping_cart_outlined),
+          title: Text(s.cart, style: Theme.of(context).textTheme.titleLarge),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: s.holdCart,
+                icon: const Icon(Icons.pause_circle_outline),
+                onPressed: _cart.isEmpty ? null : _holdCart,
+              ),
+              IconButton(
+                tooltip: s.heldCarts,
+                icon: const Icon(Icons.playlist_play_outlined),
+                onPressed: _resumeHeld,
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: _cart.isEmpty
+              ? EmptyState(icon: Icons.shopping_cart_outlined, message: s.cartEmpty)
+              : ListView.builder(
+                  itemCount: _cart.length,
+                  itemBuilder: (context, i) {
+                    final line = _cart[i];
+                    return ListTile(
+                      title: Text(line.product.name),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                              '${line.unitName} · ${formatMmk(line.unitPrice, label)}'),
+                          QtyStepper(
+                            value: line.qty,
+                            onChanged: (qty) => setState(
+                                () => _cart[i] = line.copyWith(qty: qty)),
+                          ),
+                        ],
+                      ),
+                      trailing: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          MoneyText(line.lineTotal,
+                              label: label,
+                              style: Theme.of(context).textTheme.titleMedium),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (state.isOwner)
+                                IconButton(
+                                  tooltip: s.editPrice,
+                                  icon: const Icon(Icons.edit_outlined),
+                                  onPressed: () async {
+                                    final text = await promptText(context,
+                                        s: s,
+                                        title: s.editPrice,
+                                        initial: '${line.unitPrice}',
+                                        numeric: true);
+                                    final price =
+                                        text == null ? null : parseMmk(text);
+                                    if (price != null && mounted) {
+                                      setState(() => _cart[i] =
+                                          line.copyWith(unitPrice: price));
+                                    }
+                                  },
+                                ),
+                              IconButton(
+                                tooltip: s.delete,
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () =>
+                                    setState(() => _cart.removeAt(i)),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: NumberField(
+                      controller: _discount,
+                      label: _discountIsPercent
+                          ? s.discountPercent
+                          : s.discountAmount,
+                      
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: true, label: Text('%')),
+                      ButtonSegment(value: false, label: Text('MMK')),
+                    ],
+                    selected: {_discountIsPercent},
+                    onSelectionChanged: (v) =>
+                        setState(() => _discountIsPercent = v.first),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: PaymentMethod.values
+                    .map((m) => ChoiceChip(
+                          label: Text(m.label(s.en)),
+                          selected: _method == m,
+                          onSelected: (_) => setState(() => _method = m),
+                        ))
+                    .toList(),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(s.splitPayment),
+                value: _split,
+                onChanged: (v) => setState(() => _split = v),
+              ),
+              if (_split) ...[
+                Text(s.secondPayment,
+                    style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: PaymentMethod.values
+                      .map((m) => ChoiceChip(
+                            label: Text(m.label(s.en)),
+                            selected: _method2 == m,
+                            onSelected: (_) =>
+                                setState(() => _method2 = m),
+                          ))
+                      .toList(),
+                ),
+                const SizedBox(height: 8),
+                NumberField(
+                  controller: _paid2,
+                  label: s.secondPayment,
+                  suffix: label,
+                  onChanged: (_) => setState(() {}),
+                ),
+                InfoRow(
+                  label: s.remaining,
+                  bold: true,
+                  value: MoneyText(totals.total - paid, label: label),
+                ),
+              ],
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.person_outline),
+                label: Text(_customer?.name ?? s.walkInCustomer),
+                onPressed: _pickCustomer,
+              ),
+              if (_customer != null)
+                TextButton(
+                  onPressed: () => setState(() {
+                    _customer = null;
+                    _redeem.clear();
+                  }),
+                  child: Text(s.walkInCustomer),
+                ),
+              if (_customer != null && _method == PaymentMethod.credit)
+                Text(
+                    '${s.balance}: ${formatMmk(_customer!.balance, label)}'
+                    '${_customer!.creditLimit > 0 ? ' / ${s.creditLimit}: ${formatMmk(_customer!.creditLimit, label)}' : ''}'),
+              if (_customer != null && _customer!.points > 0) ...[
+                const SizedBox(height: 8),
+                Text(
+                    '${s.loyaltyPoints}: ${formatQty(_customer!.points)} ${s.points}'),
+                const SizedBox(height: 8),
+                NumberField(
+                  controller: _redeem,
+                  label: s.redeemPoints,
+                  suffix: s.points,
+                  onChanged: (_) => setState(() {}),
+                ),
+                if (_redeemPoints > 0)
+                  InfoRow(
+                    label: s.pointsValue,
+                    value: MoneyText(-loyaltyRedeemValue(_redeemPoints),
+                        label: label),
+                  ),
+              ],
+              const SizedBox(height: 8),
+              NumberField(
+                controller: _paid,
+                label: _split ? s.firstPayment : s.paid,
+                suffix: label,
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  ActionChip(
+                    label: Text(s.exact),
+                    onPressed: () => setState(() => _paid.text =
+                        '${totals.total - paid2 < 0 ? 0 : totals.total - paid2}'),
+                  ),
+                  for (final amount in [1000, 5000, 10000, 20000, 50000])
+                    ActionChip(
+                      label: Text('+${formatMmk(amount)}'),
+                      onPressed: () => setState(() {
+                        final current = parseMmk(_paid.text) ?? 0;
+                        _paid.text = '${current + amount}';
+                      }),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              InfoRow(
+                  label: s.subtotal,
+                  value: MoneyText(totals.subtotal, label: label)),
+              if (totals.discountAmount > 0)
+                InfoRow(
+                    label: s.discount,
+                    value: MoneyText(-totals.discountAmount, label: label)),
+              if (totals.taxAmount > 0)
+                InfoRow(
+                    label: s.tax,
+                    value: MoneyText(totals.taxAmount, label: label)),
+              InfoRow(
+                  label: s.total,
+                  bold: true,
+                  value: MoneyText(totals.total, label: label)),
+              InfoRow(
+                  label: s.change,
+                  value: MoneyText(change, label: label)),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                icon: _checkingOut
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.point_of_sale),
+                label: Text(s.checkout),
+                onPressed: _cart.isEmpty || _checkingOut ? null : _checkout,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final s = state.s;
+    if (_seenRevision != state.revision) {
+      _seenRevision = state.revision;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _load(state);
+      });
+    }
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_error != null) {
+      return ErrorRetry(
+          s: s, error: _error!, onRetry: () => _load(state));
+    }
+    final query = _search.text.trim().toLowerCase();
+    final visible = _products.where((p) {
+      if (_categoryId != null && p.categoryId != _categoryId) return false;
+      if (query.isEmpty) return true;
+      return p.name.toLowerCase().contains(query) ||
+          p.nameEn.toLowerCase().contains(query) ||
+          p.barcode.contains(query);
+    }).toList();
+    final canScan = Platform.isAndroid || Platform.isMacOS;
+    final productsPane = Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _search,
+                  decoration: InputDecoration(
+                    labelText: s.searchHint,
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _search.text.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.clear),
+                            onPressed: () => setState(_search.clear),
+                          ),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: _lookupBarcode,
+                ),
+              ),
+              if (canScan)
+                IconButton(
+                  tooltip: s.scanBarcode,
+                  icon: const Icon(Icons.qr_code_scanner),
+                  iconSize: 30,
+                  constraints:
+                      const BoxConstraints(minWidth: 56, minHeight: 56),
+                  onPressed: _scan,
+                ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 56,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(s.allCategories),
+                  selected: _categoryId == null,
+                  onSelected: (_) => setState(() => _categoryId = null),
+                ),
+              ),
+              for (final c in _categories)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(c.name),
+                    selected: _categoryId == c.id,
+                    onSelected: (_) => setState(() => _categoryId = c.id),
+                  ),
+                ),
+              FilterChip(
+                label: Text(s.wholesale),
+                selected: _wholesale,
+                onSelected: (v) => setState(() => _wholesale = v),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: visible.isEmpty
+              ? EmptyState(icon: Icons.inventory_2_outlined, message: s.noData)
+              : GridView.builder(
+                  padding: const EdgeInsets.all(12),
+                  gridDelegate:
+                      const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 210,
+                    mainAxisExtent: 176,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  ),
+                  itemCount: visible.length,
+                  itemBuilder: (context, i) {
+                    final p = visible[i];
+                    final low = p.stockBaseQty <= p.lowStockThreshold;
+                    return Card(
+                      child: InkWell(
+                        onTap: () => _addProduct(p),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(p.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style:
+                                      Theme.of(context).textTheme.titleMedium),
+                              if (p.variantLabel.isNotEmpty)
+                                Text(p.variantLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis),
+                              const Spacer(),
+                              MoneyText(_basePrice(p),
+                                  label: state.settings.currencyLabel,
+                                  style:
+                                      Theme.of(context).textTheme.titleMedium),
+                              Text(
+                                '${formatQty(p.stockBaseQty)} ${p.baseUnit}',
+                                style: TextStyle(
+                                  color: low
+                                      ? Theme.of(context).colorScheme.error
+                                      : null,
+                                  fontWeight:
+                                      low ? FontWeight.bold : FontWeight.normal,
+                                ),
+                              ),
+                              if (p.isSample)
+                                Chip(
+                                    label: Text(s.sample),
+                                    visualDensity: VisualDensity.compact),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final cartTotal = _totals(state).total;
+    return Scaffold(
+      key: _scaffoldKey,
+      endDrawer: wide
+          ? null
+          : Drawer(
+              width: 380,
+              child: SafeArea(child: _cartPanel(state)),
+            ),
+      body: wide
+          ? Row(
+              children: [
+                Expanded(child: productsPane),
+                const VerticalDivider(width: 1),
+                SizedBox(width: 400, child: _cartPanel(state)),
+              ],
+            )
+          : productsPane,
+      floatingActionButton: wide
+          ? null
+          : FloatingActionButton.extended(
+              icon: const Icon(Icons.shopping_cart_outlined),
+              label: Text(
+                  '${s.cart} (${formatQty(_cart.length)}) · ${formatMmk(cartTotal, state.settings.currencyLabel)}'),
+              onPressed: () => _scaffoldKey.currentState?.openEndDrawer(),
+            ),
+    );
+  }
+}
