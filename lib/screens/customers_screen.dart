@@ -130,6 +130,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
       address: address.text.trim(),
       creditLimit: parseMmk(limit.text) ?? 0,
       balance: existing?.balance ?? 0,
+      points: existing?.points ?? 0,
       isSample: existing?.isSample ?? false,
     ));
     state.bump();
@@ -187,6 +188,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
   Future<void> _detail(AppState state, Customer customer) async {
     final s = state.s;
     final entries = await state.repo.creditEntries(customer.id ?? 0);
+    final history =
+        await state.repo.customerSales(customer.id ?? 0, limit: 20);
     if (!mounted) return;
     final balance = creditBalance(entries.map((e) => e.amount));
     await showDialog<void>(
@@ -220,6 +223,23 @@ class _CustomersScreenState extends State<CustomersScreen> {
                       label: s.creditLimit,
                       value: MoneyText(customer.creditLimit,
                           label: state.settings.currencyLabel)),
+                InfoRow(
+                    label: s.loyaltyPoints,
+                    value: Text(
+                        '${formatQty(customer.points)} ${s.points}')),
+                const Divider(),
+                Text(s.purchaseHistory,
+                    style: Theme.of(ctx).textTheme.titleMedium),
+                if (history.isEmpty) Text(s.noData),
+                for (final sale in history)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.receipt_long_outlined),
+                    title: Text('${s.receiptNo} ${sale.receiptNo}'),
+                    subtitle: Text(fmtDateTime(sale.createdAt)),
+                    trailing: MoneyText(sale.total,
+                        label: state.settings.currencyLabel),
+                  ),
                 const Divider(),
                 Text(s.ledger,
                     style: Theme.of(ctx).textTheme.titleMedium),
@@ -332,6 +352,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                   subtitle: Text(
                                     [
                                       if (c.phone.isNotEmpty) c.phone,
+                                      if (c.points > 0)
+                                        '${s.loyaltyPoints}: ${formatQty(c.points)}',
                                       if (c.balance > 0 && oldest != null)
                                         '${s.overdue}: ${agingLabel(days, s.en)}',
                                     ].join(' · '),

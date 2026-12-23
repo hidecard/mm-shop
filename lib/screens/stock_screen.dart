@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../domain/money.dart';
 import '../models/models.dart';
+import '../services/backup_service.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 
@@ -12,8 +13,9 @@ class _StockData {
   final List<Purchase> purchases;
   final List<Product> products;
   final List<Supplier> suppliers;
+  final List<ReorderItem> reorder;
   const _StockData(this.lowStock, this.expiring, this.movements,
-      this.purchases, this.products, this.suppliers);
+      this.purchases, this.products, this.suppliers, this.reorder);
 }
 
 class _PurchaseRow {
@@ -45,6 +47,7 @@ class _StockScreenState extends State<StockScreen> {
       state.repo.listPurchases(limit: 50),
       state.repo.listProducts(),
       state.repo.listSuppliers(),
+      state.repo.reorderList(),
     ]);
     return _StockData(
       r[0] as List<Product>,
@@ -53,6 +56,7 @@ class _StockScreenState extends State<StockScreen> {
       r[3] as List<Purchase>,
       r[4] as List<Product>,
       r[5] as List<Supplier>,
+      r[6] as List<ReorderItem>,
     );
   }
 
@@ -276,6 +280,20 @@ class _StockScreenState extends State<StockScreen> {
     }
   }
 
+  Future<void> _exportReorder(AppState state, List<ReorderItem> items) async {
+    String cell(String value) => '"${value.replaceAll('"', '""')}"';
+    final buffer = StringBuffer('name,stock,suggested\n');
+    for (final item in items) {
+      buffer.writeln(
+          '${cell(item.product.name)},${item.product.stockBaseQty},${item.suggestedQty}');
+    }
+    final path = await BackupService.exportTextFile(
+      suggestedName: 'reorder.csv',
+      content: buffer.toString(),
+    );
+    if (mounted && path != null) showSnack(context, state.s.saved);
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -316,6 +334,17 @@ class _StockScreenState extends State<StockScreen> {
                     label: Text(s.adjustStock),
                     onPressed: () => _adjust(state, data.products),
                   ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.fact_check_outlined),
+                    label: Text(s.stocktake),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            _StocktakeScreen(products: data.products),
+                      ),
+                    ),
+                  ),
                 ],
               ),
               SectionCard(
@@ -354,6 +383,39 @@ class _StockScreenState extends State<StockScreen> {
                                       '${s.expiryDate}: ${p.expiryDate ?? '-'} · ${formatQty(p.stockBaseQty)} ${p.baseUnit}'),
                                 ))
                             .toList(),
+                      ),
+              ),
+              SectionCard(
+                title: s.reorder,
+                icon: Icons.shopping_cart_checkout_outlined,
+                trailing: IconButton(
+                  tooltip: s.exportCsv,
+                  icon: const Icon(Icons.upload_file_outlined),
+                  constraints:
+                      const BoxConstraints(minWidth: 48, minHeight: 48),
+                  onPressed: data.reorder.isEmpty
+                      ? null
+                      : () => _exportReorder(state, data.reorder),
+                ),
+                child: data.reorder.isEmpty
+                    ? Text(s.noData)
+                    : Column(
+                        children: [
+                          for (final item in data.reorder)
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading:
+                                  const Icon(Icons.inventory_2_outlined),
+                              title: Text(item.product.name),
+                              subtitle: Text(
+                                  '${s.stockQty}: ${formatQty(item.product.stockBaseQty)} ${item.product.baseUnit}'),
+                              trailing: Text(
+                                '${s.suggestedQty}: ${formatQty(item.suggestedQty)}',
+                                style:
+                                    Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ),
+                        ],
                       ),
               ),
               SectionCard(
@@ -408,6 +470,157 @@ class _StockScreenState extends State<StockScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Full-screen stocktake: counted quantity per product, variance shown,
+/// only changed entries are applied.
+class _StocktakeScreen extends StatefulWidget {
+  final List<Product> products;
+  const _StocktakeScreen({required this.products});
+
+  @override
+  State<_StocktakeScreen> createState() => _StocktakeScreenState();
+}
+
+class _StocktakeScreenState extends State<_StocktakeScreen> {
+  final Map<int, TextEditingController> _counted = {};
+  bool _applying = false;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final product in widget.products) {
+      _counted[product.id ?? 0] =
+          TextEditingController(text: '${product.stockBaseQty}');
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _counted.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _apply(AppState state) async {
+    final s = state.s;
+    final changed = <int, int>{};
+    for (final product in widget.products) {
+      final id = product.id ?? 0;
+      final counted = int.tryParse(_counted[id]?.text.trim() ?? '');
+      if (counted == null || counted < 0) {
+        showSnack(context, '${product.name}: ${s.invalidNumber}');
+        return;
+      }
+      if (counted != product.stockBaseQty) changed[id] = counted;
+    }
+    if (changed.isEmpty) {
+      showSnack(context, s.noData);
+      return;
+    }
+    final ok = await confirmDialog(
+      context,
+      s: s,
+      title: s.applyStocktake,
+      message:
+          '${s.variance}: ${formatQty(changed.length)}\n${s.stocktakeConfirm}',
+    );
+    if (!ok || !mounted) return;
+    setState(() => _applying = true);
+    try {
+      final adjusted = await state.repo.applyStocktake(
+        countedByProductId: changed,
+        actor: state.actor,
+      );
+      state.bump();
+      if (!mounted) return;
+      showSnack(context, '${s.saved}: ${formatQty(adjusted)}');
+      Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _applying = false);
+        showSnack(context, '${s.error}: $e');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final s = state.s;
+    return Scaffold(
+      appBar: AppBar(title: Text(s.stocktake)),
+      body: widget.products.isEmpty
+          ? EmptyState(icon: Icons.fact_check_outlined, message: s.noData)
+          : ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: widget.products.length,
+              itemBuilder: (context, i) {
+                final product = widget.products[i];
+                final controller = _counted[product.id ?? 0]!;
+                final counted = int.tryParse(controller.text.trim());
+                final variance =
+                    counted == null ? null : counted - product.stockBaseQty;
+                return Card(
+                  margin: const EdgeInsets.symmetric(vertical: 6),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(product.name,
+                            style:
+                                Theme.of(context).textTheme.titleMedium),
+                        Text(
+                            '${s.systemQty}: ${formatQty(product.stockBaseQty)} ${product.baseUnit}'),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: NumberField(
+                                controller: controller,
+                                label: s.countedQty,
+                                onChanged: (_) => setState(() {}),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Text(
+                              '${s.variance}: ${variance == null ? '-' : '${variance > 0 ? '+' : ''}${formatQty(variance)}'}',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: variance == null || variance == 0
+                                    ? null
+                                    : Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: FilledButton.icon(
+            icon: _applying
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.fact_check_outlined),
+            label: Text(s.applyStocktake),
+            style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(52)),
+            onPressed: _applying ? null : () => _apply(state),
+          ),
+        ),
+      ),
     );
   }
 }

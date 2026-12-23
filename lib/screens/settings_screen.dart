@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../domain/credit.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
+import '../services/escpos_service.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 import 'suppliers_screen.dart';
@@ -23,6 +24,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _tax;
   late final TextEditingController _currency;
   late final TextEditingController _licence;
+  late final TextEditingController _printerIp;
   List<Staff> _staff = [];
   List<AuditEntry> _audit = [];
   bool _hasSample = false;
@@ -39,12 +41,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _tax = TextEditingController();
     _currency = TextEditingController();
     _licence = TextEditingController();
+    _printerIp = TextEditingController();
   }
 
   @override
   void dispose() {
     for (final c in [
       _shopName, _address, _phone, _header, _footer, _tax, _currency, _licence,
+      _printerIp,
     ]) {
       c.dispose();
     }
@@ -61,6 +65,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _tax.text = '${settings.taxPercent}';
     _currency.text = settings.currencyLabel;
     _licence.text = settings.licenceKey;
+    _printerIp.text = settings.printerIp;
   }
 
   Future<void> _loadExtra(AppState state) async {
@@ -86,6 +91,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       taxPercent: int.tryParse(_tax.text.trim()) ?? 0,
       currencyLabel:
           _currency.text.trim().isEmpty ? 'MMK' : _currency.text.trim(),
+      printerIp: _printerIp.text.trim(),
     ));
     if (mounted) showSnack(context, state.s.saved);
   }
@@ -239,6 +245,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Expanded(child: field(_currency, s.currencyLabel)),
                 ],
               ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: TextField(
+                  controller: _printerIp,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: s.printerIp,
+                    hintText: s.printerIpHint,
+                    prefixIcon: const Icon(Icons.print_outlined),
+                  ),
+                ),
+              ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.print_outlined),
+                label: Text(s.testPrint),
+                style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48)),
+                onPressed: () async {
+                  final ip = _printerIp.text.trim();
+                  if (ip.isEmpty) {
+                    showSnack(context, '${s.printerIp}: ${s.required}');
+                    return;
+                  }
+                  try {
+                    await EscPosService.testPrint(ip);
+                    if (context.mounted) showSnack(context, s.printDone);
+                  } catch (_) {
+                    if (context.mounted) showSnack(context, s.printFailed);
+                  }
+                },
+              ),
+              const SizedBox(height: 8),
               FilledButton.icon(
                 icon: const Icon(Icons.save_outlined),
                 label: Text(s.save),

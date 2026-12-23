@@ -4,6 +4,7 @@ import '../domain/money.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
 import '../services/csv_service.dart';
+import '../services/label_service.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 
@@ -73,6 +74,97 @@ class _ProductsScreenState extends State<ProductsScreen> {
       if (mounted) showSnack(context, '${state.s.saved}: ${parsed.length}');
     } catch (e) {
       if (mounted) showSnack(context, '${state.s.error}: $e');
+    }
+  }
+
+  Future<void> _bulkPrice(AppState state) async {
+    final s = state.s;
+    final percent = TextEditingController();
+    int? categoryId;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(s.bulkPrice),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<int?>(
+                  initialValue: categoryId,
+                  decoration: InputDecoration(labelText: s.category),
+                  items: [
+                    DropdownMenuItem<int?>(
+                        value: null, child: Text(s.allCategories)),
+                    for (final c in _categories)
+                      DropdownMenuItem<int?>(
+                          value: c.id, child: Text(c.name)),
+                  ],
+                  onChanged: (v) => setLocal(() => categoryId = v),
+                ),
+                const SizedBox(height: 12),
+                NumberField(
+                  controller: percent,
+                  label: s.percentChange,
+                  suffix: '%',
+                  signed: true,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(s.cancel)),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(s.confirm)),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final value = int.tryParse(percent.text.trim());
+    if (value == null || value == 0) {
+      showSnack(context, s.invalidNumber);
+      return;
+    }
+    final confirmed = await confirmDialog(
+      context,
+      s: s,
+      title: s.bulkPrice,
+      message: '${value > 0 ? '+' : ''}$value%\n${s.bulkPriceConfirm}',
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      final count = await state.repo.bulkAdjustPrices(
+        categoryId: categoryId,
+        percent: value,
+        actor: state.actor,
+      );
+      state.bump();
+      if (mounted) {
+        showSnack(context, '${s.productsUpdated}: ${formatQty(count)}');
+      }
+    } catch (e) {
+      if (mounted) showSnack(context, '${s.error}: $e');
+    }
+  }
+
+  Future<void> _printLabels(
+      AppState state, List<Product> visible) async {
+    final s = state.s;
+    final products = visible.where((p) => p.isActive).toList();
+    if (products.isEmpty) {
+      showSnack(context, s.noData);
+      return;
+    }
+    try {
+      await LabelService.printLabels(
+          products: products, settings: state.settings);
+    } catch (e) {
+      if (mounted) showSnack(context, '${s.printFailed}: $e');
     }
   }
 
@@ -196,8 +288,25 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 IconButton(
                   tooltip: s.categories,
                   icon: const Icon(Icons.category_outlined),
+                  constraints:
+                      const BoxConstraints(minWidth: 48, minHeight: 48),
                   onPressed: () => _manageCategories(state),
                 ),
+                IconButton(
+                  tooltip: s.printLabels,
+                  icon: const Icon(Icons.label_outlined),
+                  constraints:
+                      const BoxConstraints(minWidth: 48, minHeight: 48),
+                  onPressed: () => _printLabels(state, visible),
+                ),
+                if (state.isOwner)
+                  IconButton(
+                    tooltip: s.bulkPrice,
+                    icon: const Icon(Icons.percent_outlined),
+                    constraints:
+                        const BoxConstraints(minWidth: 48, minHeight: 48),
+                    onPressed: () => _bulkPrice(state),
+                  ),
                 if (state.isOwner) ...[
                   IconButton(
                     tooltip: s.exportCsv,
