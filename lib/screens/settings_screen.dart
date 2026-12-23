@@ -1,0 +1,450 @@
+import 'package:flutter/material.dart';
+
+import '../domain/credit.dart';
+import '../models/models.dart';
+import '../services/backup_service.dart';
+import '../state/app_state.dart';
+import '../widgets/common.dart';
+import 'suppliers_screen.dart';
+
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late final TextEditingController _shopName;
+  late final TextEditingController _address;
+  late final TextEditingController _phone;
+  late final TextEditingController _header;
+  late final TextEditingController _footer;
+  late final TextEditingController _tax;
+  late final TextEditingController _currency;
+  late final TextEditingController _licence;
+  List<Staff> _staff = [];
+  List<AuditEntry> _audit = [];
+  bool _hasSample = false;
+  int _seenRevision = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    _shopName = TextEditingController();
+    _address = TextEditingController();
+    _phone = TextEditingController();
+    _header = TextEditingController();
+    _footer = TextEditingController();
+    _tax = TextEditingController();
+    _currency = TextEditingController();
+    _licence = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    for (final c in [
+      _shopName, _address, _phone, _header, _footer, _tax, _currency, _licence,
+    ]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _fillFrom(AppState state) {
+    final settings = state.settings;
+    _shopName.text = settings.shopName;
+    _address.text = settings.address;
+    _phone.text = settings.phone;
+    _header.text = settings.receiptHeader;
+    _footer.text = settings.receiptFooter;
+    _tax.text = '${settings.taxPercent}';
+    _currency.text = settings.currencyLabel;
+    _licence.text = settings.licenceKey;
+  }
+
+  Future<void> _loadExtra(AppState state) async {
+    final staff = await state.repo.listStaff();
+    final audit =
+        state.isOwner ? await state.repo.listAudit(limit: 100) : <AuditEntry>[];
+    final hasSample = await state.repo.hasSampleData();
+    if (!mounted) return;
+    setState(() {
+      _staff = staff;
+      _audit = audit;
+      _hasSample = hasSample;
+    });
+  }
+
+  Future<void> _saveShop(AppState state) async {
+    await state.updateSettings(state.settings.copyWith(
+      shopName: _shopName.text.trim(),
+      address: _address.text.trim(),
+      phone: _phone.text.trim(),
+      receiptHeader: _header.text.trim(),
+      receiptFooter: _footer.text.trim(),
+      taxPercent: int.tryParse(_tax.text.trim()) ?? 0,
+      currencyLabel:
+          _currency.text.trim().isEmpty ? 'MMK' : _currency.text.trim(),
+    ));
+    if (mounted) showSnack(context, state.s.saved);
+  }
+
+  Future<void> _staffForm(AppState state, Staff? existing) async {
+    final s = state.s;
+    final name = TextEditingController(text: existing?.name ?? '');
+    final pin = TextEditingController();
+    var role = existing?.role ?? StaffRole.cashier;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(existing == null ? s.addStaff : s.edit),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                    controller: name,
+                    decoration: InputDecoration(labelText: s.name)),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<StaffRole>(
+                  initialValue: role,
+                  decoration: InputDecoration(labelText: s.role),
+                  items: StaffRole.values
+                      .map((r) => DropdownMenuItem(
+                          value: r, child: Text(r.label(s.en))))
+                      .toList(),
+                  onChanged: (v) => setLocal(() => role = v ?? role),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: pin,
+                  keyboardType: TextInputType.number,
+                  obscureText: true,
+                  decoration: InputDecoration(
+                    labelText: existing == null
+                        ? s.pin
+                        : '${s.pin} (${s.edit})',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            if (existing != null)
+              TextButton(
+                onPressed: () async {
+                  final yes = await confirmDialog(ctx,
+                      s: s, title: s.deleteConfirm, destructive: true);
+                  if (!yes) return;
+                  try {
+                    await state.repo
+                        .deleteStaff(existing.id ?? 0, actor: state.actor);
+                    if (ctx.mounted) Navigator.pop(ctx, true);
+                  } catch (e) {
+                    if (ctx.mounted) showSnack(ctx, '${s.error}: $e');
+                  }
+                },
+                child: Text(s.delete),
+              ),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(s.cancel)),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(s.save)),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    if (name.text.trim().isEmpty ||
+        (existing == null && pin.text.trim().isEmpty)) {
+      showSnack(context, s.required);
+      return;
+    }
+    try {
+      await state.repo.saveStaff(
+        id: existing?.id,
+        name: name.text.trim(),
+        role: role,
+        pin: pin.text.trim().isEmpty ? null : pin.text.trim(),
+      );
+      state.bump();
+    } catch (e) {
+      if (mounted) showSnack(context, '${s.error}: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final s = state.s;
+    if (_seenRevision != state.revision) {
+      final first = _seenRevision == -1;
+      _seenRevision = state.revision;
+      if (first) _fillFrom(state);
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => mounted ? _loadExtra(state) : null);
+    }
+    Widget field(TextEditingController c, String label,
+            {TextInputType? keyboard}) =>
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: TextField(
+            controller: c,
+            keyboardType: keyboard,
+            decoration: InputDecoration(labelText: label),
+          ),
+        );
+    final licence = _licence.text.trim();
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        SectionCard(
+          title: s.suppliers,
+          icon: Icons.local_shipping_outlined,
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.local_shipping_outlined),
+            title: Text(s.suppliers),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const SuppliersScreen()),
+            ),
+          ),
+        ),
+        SectionCard(
+          title: s.shopInfo,
+          icon: Icons.storefront_outlined,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              field(_shopName, s.shopName),
+              field(_address, s.address),
+              field(_phone, s.phone, keyboard: TextInputType.phone),
+              field(_header, s.receiptHeader),
+              field(_footer, s.receiptFooter),
+              Row(
+                children: [
+                  Expanded(
+                      child: Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: NumberField(controller: _tax, label: s.taxPercent),
+                  )),
+                  const SizedBox(width: 12),
+                  Expanded(child: field(_currency, s.currencyLabel)),
+                ],
+              ),
+              FilledButton.icon(
+                icon: const Icon(Icons.save_outlined),
+                label: Text(s.save),
+                onPressed: () => _saveShop(state),
+              ),
+            ],
+          ),
+        ),
+        SectionCard(
+          title: s.language,
+          icon: Icons.language_outlined,
+          child: SegmentedButton<String>(
+            segments: [
+              ButtonSegment(value: 'my', label: Text(s.myanmar)),
+              ButtonSegment(value: 'en', label: Text(s.english)),
+            ],
+            selected: {state.settings.language},
+            onSelectionChanged: (v) async {
+              await state
+                  .updateSettings(state.settings.copyWith(language: v.first));
+              if (mounted) _fillFrom(state);
+            },
+          ),
+        ),
+        if (state.isOwner)
+          SectionCard(
+            title: s.staff,
+            icon: Icons.badge_outlined,
+            trailing: IconButton(
+              icon: const Icon(Icons.person_add_outlined),
+              onPressed: () => _staffForm(state, null),
+            ),
+            child: _staff.isEmpty
+                ? Text(s.noData)
+                : Column(
+                    children: _staff
+                        .map((member) => ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.person_outline),
+                              title: Text(member.name),
+                              subtitle: Text(member.role.label(s.en)),
+                              trailing: const Icon(Icons.edit_outlined),
+                              onTap: () => _staffForm(state, member),
+                            ))
+                        .toList(),
+                  ),
+          ),
+        SectionCard(
+          title: s.backup,
+          icon: Icons.backup_outlined,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              InfoRow(
+                label: s.lastBackup,
+                value: Text(state.settings.lastBackupAt == null
+                    ? s.never
+                    : fmtDateTime(
+                        DateTime.tryParse(state.settings.lastBackupAt!) ??
+                            DateTime.now())),
+              ),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                icon: const Icon(Icons.upload_file_outlined),
+                label: Text(s.backupExport),
+                onPressed: () async {
+                  final path =
+                      await BackupService.exportDatabase(state.dbPath);
+                  if (path == null || !context.mounted) return;
+                  await state.updateSettings(state.settings.copyWith(
+                      lastBackupAt: DateTime.now().toIso8601String()));
+                  if (context.mounted) showSnack(context, s.backupDone);
+                },
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.file_download_outlined),
+                label: Text(s.backupRestore),
+                onPressed: () async {
+                  final ok = await confirmDialog(context,
+                      s: s,
+                      title: s.backupRestore,
+                      message: s.restoreWarning,
+                      destructive: true);
+                  if (!ok || !context.mounted) return;
+                  try {
+                    final restored = await state.restoreBackup();
+                    if (restored && context.mounted) {
+                      showSnack(context, s.restoreDone);
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      showSnack(context, '${s.error}: $e');
+                    }
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+        if (_hasSample && state.isOwner)
+          SectionCard(
+            title: s.sampleData,
+            icon: Icons.science_outlined,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(s.sampleDataNote),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.delete_outline),
+                  label: Text(s.clearSampleData),
+                  onPressed: () async {
+                    final ok = await confirmDialog(context,
+                        s: s,
+                        title: s.clearSampleData,
+                        message: s.deleteConfirm,
+                        destructive: true);
+                    if (!ok || !context.mounted) return;
+                    await state.repo.clearSampleData(actor: state.actor);
+                    state.bump();
+                  },
+                ),
+              ],
+            ),
+          ),
+        SectionCard(
+          title: s.licence,
+          icon: Icons.verified_outlined,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(s.licenceNote),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _licence,
+                decoration: InputDecoration(
+                  labelText: s.licenceKey,
+                  hintText: 'MMSHOP-XXXX-XXXX-XXXX',
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              if (licence.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(
+                      isValidLicenceFormat(licence)
+                          ? Icons.check_circle_outline
+                          : Icons.error_outline,
+                      color: isValidLicenceFormat(licence)
+                          ? Colors.green
+                          : Theme.of(context).colorScheme.error,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(isValidLicenceFormat(licence)
+                        ? s.licenceValid
+                        : s.licenceInvalid),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                icon: const Icon(Icons.save_outlined),
+                label: Text(s.save),
+                onPressed: () async {
+                  await state.updateSettings(
+                      state.settings.copyWith(licenceKey: licence));
+                  if (mounted) showSnack(context, s.saved);
+                },
+              ),
+            ],
+          ),
+        ),
+        if (state.isOwner)
+          SectionCard(
+            title: s.auditLog,
+            icon: Icons.history_outlined,
+            child: _audit.isEmpty
+                ? Text(s.noData)
+                : Column(
+                    children: _audit
+                        .map((entry) => ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              dense: true,
+                              title: Text(entry.action),
+                              subtitle: Text(
+                                  '${entry.detail}\n${entry.actor} · ${fmtDateTime(entry.createdAt)}'),
+                              isThreeLine: true,
+                            ))
+                        .toList(),
+                  ),
+          ),
+        SectionCard(
+          title: s.about,
+          icon: Icons.info_outline,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              InfoRow(label: s.appName, value: const Text('Mm Shop POS')),
+              InfoRow(label: s.version, value: const Text('1.0.0')),
+              Text(s.offlineNote),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
