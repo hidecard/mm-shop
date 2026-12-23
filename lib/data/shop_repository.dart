@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../domain/cart.dart';
+import '../domain/payments.dart';
 import '../models/models.dart';
 
 /// All database access for Mm Shop POS.
@@ -417,6 +418,27 @@ class ShopRepository {
         'created_at': _nowIso(),
       });
 
+      // Sample expenses for today, so the dashboard/day-close expense
+      // figures are not empty on first run.
+      await txn.insert('expenses', {
+        'category': 'သယ်ယူပို့ဆောင်ခ',
+        'amount': 5000,
+        'note': 'နမူနာ အသုံးစရိတ်',
+        'payment_method': PaymentMethod.cash.dbValue,
+        'actor': 'system',
+        'is_sample': 1,
+        'created_at': _nowIso(),
+      });
+      await txn.insert('expenses', {
+        'category': 'လျှပ်စစ်မီးခ',
+        'amount': 12000,
+        'note': 'နမူနာ အသုံးစရိတ်',
+        'payment_method': PaymentMethod.cash.dbValue,
+        'actor': 'system',
+        'is_sample': 1,
+        'created_at': _nowIso(),
+      });
+
       await _log(txn, 'seed', 'နမူနာ အချက်အလက် ထည့်ပြီး', 'system');
     });
   }
@@ -443,6 +465,7 @@ class ShopRepository {
       currencyLabel: map['currency_label'] ?? defaults.currencyLabel,
       language: map['language'] ?? defaults.language,
       licenceKey: map['licence_key'] ?? '',
+      printerIp: map['printer_ip'] ?? '',
       lastBackupAt:
           (lastBackup == null || lastBackup.isEmpty) ? null : lastBackup,
       sampleSeeded: map['sample_seeded'] == '1',
@@ -460,6 +483,7 @@ class ShopRepository {
       'currency_label': s.currencyLabel,
       'language': s.language,
       'licence_key': s.licenceKey,
+      'printer_ip': s.printerIp,
       'last_backup_at': s.lastBackupAt ?? '',
       'sample_seeded': s.sampleSeeded ? '1' : '0',
     };
@@ -1055,13 +1079,33 @@ class ShopRepository {
   // -------------------------------------------------------------------------
 
   /// Completes a sale in one transaction: sale + items are inserted,
-  /// stock is deducted with movements, and a credit sale's unpaid
-  /// remainder goes onto the customer's credit ledger.
+  /// stock is deducted with movements, tender rows go to
+  /// `sale_payments`, and any credit remainder goes onto the
+  /// customer's credit ledger.
   ///
   /// Receipt numbers look like `R20261223-0007` (date + sale sequence).
-  /// Non-credit methods must be paid in full; credit may be paid
-  /// partially but then needs a [customerId]. Stock is allowed to go
-  /// negative (selling ahead of a delivery) — the movement log shows it.
+  /// Stock is allowed to go negative (selling ahead of a delivery) —
+  /// the movement log shows it.
+  ///
+  /// Two tender modes:
+  /// - Legacy ([payments] null): single [paymentMethod] with
+  ///   [paidAmount]. Non-credit must be paid in full; credit may be
+  ///   paid partially but then needs a [customerId]. The paid portion
+  ///   of a credit sale is recorded as a cash payment row.
+  /// - Split ([payments] given): validated by [validateSplit];
+  ///   [paymentMethod]/[paidAmount] are ignored. The sale's
+  ///   `payment_method` is the largest split (first on a tie),
+  ///   `paid_amount` is the money received now, and payment rows are
+  ///   aggregated per method with the cash row reduced by change, so
+  ///   rows always sum to the total. A credit split needs a customer.
+  ///
+  /// Either way, a credit remainder is checked against the customer's
+  /// credit limit (when one is set) and throws
+  /// `StateError('credit_limit_exceeded: ...')` if it would exceed it.
+  /// With a customer, loyalty points are earned
+  /// ([loyaltyPointsEarned]) and [redeemPoints] are deducted;
+  /// redeeming does not change the total — apply any redemption
+  /// discount through [discountAmount] before calling.
   Future<Sale> checkout({
     required List<CartLine> lines,
     int discountAmount = 0,
@@ -1071,6 +1115,8 @@ class ShopRepository {
     int? customerId,
     required String actor,
     String note = '',
+    List<PaymentSplit>? payments,
+    int redeemPoints = 0,
   }) async {
     if (lines.isEmpty) {
       throw ArgumentError('Cannot checkout an empty cart');
@@ -1081,37 +1127,127 @@ class ShopRepository {
     if (lines.any((line) => line.product.id == null)) {
       throw ArgumentError('Cart line product has no id');
     }
+    if (redeemPoints < 0) {
+      throw ArgumentError('Redeem points cannot be negative: $redeemPoints');
+    }
+    if (redeemPoints > 0 && customerId == null) {
+      throw ArgumentError('Redeeming points needs a customer');
+    }
     final totals = calculateCart(
       lines,
       discountAmount: discountAmount,
       taxPercent: taxPercent,
     );
-    final paid = paidAmount < 0 ? 0 : paidAmount;
-    if (paymentMethod != PaymentMethod.credit && paid < totals.total) {
-      throw ArgumentError(
-        'Paid $paid is less than total ${totals.total} for a non-credit sale',
-      );
+
+    // Resolve the tender into the sale's method/paid/change, the credit
+    // remainder, and the sale_payments rows (summing to the total).
+    final PaymentMethod saleMethod;
+    final int paid;
+    final int change;
+    final int creditAmount;
+    final List<(PaymentMethod, int)> paymentRows;
+    if (payments != null) {
+      final result = validateSplit(total: totals.total, splits: payments);
+      if (result.creditAmount > 0 && customerId == null) {
+        throw ArgumentError('A credit sale needs a customer');
+      }
+      PaymentSplit? largest;
+      final byMethodAmount = <PaymentMethod, int>{};
+      for (final split in payments) {
+        if (split.amount <= 0) continue;
+        if (largest == null || split.amount > largest.amount) {
+          largest = split;
+        }
+        byMethodAmount[split.method] =
+            (byMethodAmount[split.method] ?? 0) + split.amount;
+      }
+      if (result.change > 0 &&
+          byMethodAmount.containsKey(PaymentMethod.cash)) {
+        byMethodAmount[PaymentMethod.cash] =
+            byMethodAmount[PaymentMethod.cash]! - result.change;
+      }
+      saleMethod = largest?.method ?? paymentMethod;
+      paid = result.paidNow;
+      change = result.change;
+      creditAmount = result.creditAmount;
+      paymentRows = [
+        for (final entry in byMethodAmount.entries)
+          if (entry.value > 0) (entry.key, entry.value),
+      ];
+    } else {
+      final paidRaw = paidAmount < 0 ? 0 : paidAmount;
+      if (paymentMethod != PaymentMethod.credit &&
+          paidRaw < totals.total) {
+        throw ArgumentError(
+          'Paid $paidRaw is less than total ${totals.total} '
+          'for a non-credit sale',
+        );
+      }
+      final owed = totals.total - paidRaw;
+      creditAmount =
+          (paymentMethod == PaymentMethod.credit && owed > 0) ? owed : 0;
+      if (creditAmount > 0 && customerId == null) {
+        throw ArgumentError('A credit sale needs a customer');
+      }
+      saleMethod = paymentMethod;
+      paid = paidRaw;
+      change = changeFor(total: totals.total, paid: paidRaw);
+      if (paymentMethod == PaymentMethod.credit) {
+        // Paid portion is assumed cash (as the v1 day summary did),
+        // capped at the total so rows sum to the total.
+        final cashPaid = paidRaw > totals.total ? totals.total : paidRaw;
+        paymentRows = [
+          if (cashPaid > 0) (PaymentMethod.cash, cashPaid),
+          if (creditAmount > 0) (PaymentMethod.credit, creditAmount),
+        ];
+      } else {
+        paymentRows = [
+          if (totals.total > 0) (paymentMethod, totals.total),
+        ];
+      }
     }
-    final owed = totals.total - paid;
-    if (paymentMethod == PaymentMethod.credit &&
-        owed > 0 &&
-        customerId == null) {
-      throw ArgumentError('A credit sale needs a customer');
-    }
-    final change = changeFor(total: totals.total, paid: paid);
     final now = DateTime.now();
 
     final saleId = await db.transaction((txn) async {
       var customerName = '';
+      var pointsEarned = 0;
       if (customerId != null) {
         final rows = await txn.query(
           'customers',
-          columns: ['name'],
+          columns: ['name', 'points', 'credit_limit'],
           where: 'id = ?',
           whereArgs: [customerId],
           limit: 1,
         );
-        if (rows.isNotEmpty) customerName = rows.first['name'].toString();
+        if (rows.isEmpty) {
+          throw StateError('Customer $customerId not found');
+        }
+        customerName = rows.first['name'].toString();
+        final customerPoints = _sumInt(rows, 'points');
+        if (redeemPoints > customerPoints) {
+          throw ArgumentError(
+            'Cannot redeem $redeemPoints points; '
+            'customer has $customerPoints',
+          );
+        }
+        if (creditAmount > 0) {
+          final creditLimit = _sumInt(rows, 'credit_limit');
+          if (creditLimit > 0) {
+            final balanceRows = await txn.rawQuery(
+              'SELECT COALESCE(SUM(amount), 0) AS v FROM credit_ledger '
+              'WHERE customer_id = ?',
+              [customerId],
+            );
+            final balance = _sumInt(balanceRows, 'v');
+            if (balance + creditAmount > creditLimit) {
+              throw StateError(
+                'credit_limit_exceeded: balance $balance '
+                '+ $creditAmount > limit $creditLimit',
+              );
+            }
+          }
+        }
+        pointsEarned = loyaltyPointsEarned(totals.total);
       }
 
       final id = await txn.insert('sales', {
@@ -1119,7 +1255,7 @@ class ShopRepository {
         'created_at': now.toIso8601String(),
         'customer_id': customerId,
         'customer_name': customerName,
-        'payment_method': paymentMethod.dbValue,
+        'payment_method': saleMethod.dbValue,
         'subtotal': totals.subtotal,
         'discount_amount': totals.discountAmount,
         'tax_amount': totals.taxAmount,
@@ -1130,6 +1266,8 @@ class ShopRepository {
         'status': SaleStatus.completed.dbValue,
         'actor': actor,
         'note': note,
+        'points_earned': pointsEarned,
+        'points_redeemed': customerId != null ? redeemPoints : 0,
       });
       final receiptNo =
           'R${now.year.toString().padLeft(4, '0')}'
@@ -1170,17 +1308,30 @@ class ShopRepository {
         });
       }
 
-      if (paymentMethod == PaymentMethod.credit &&
-          owed > 0 &&
-          customerId != null) {
+      for (final (method, amount) in paymentRows) {
+        await txn.insert('sale_payments', {
+          'sale_id': id,
+          'method': method.dbValue,
+          'amount': amount,
+        });
+      }
+
+      if (creditAmount > 0 && customerId != null) {
         await txn.insert('credit_ledger', {
           'customer_id': customerId,
-          'amount': owed,
+          'amount': creditAmount,
           'note': 'အကြွေး $receiptNo',
           'sale_id': id,
           'actor': actor,
           'created_at': _nowIso(),
         });
+      }
+
+      if (customerId != null && (pointsEarned != 0 || redeemPoints != 0)) {
+        await txn.rawUpdate(
+          'UPDATE customers SET points = points + ? WHERE id = ?',
+          [pointsEarned - redeemPoints, customerId],
+        );
       }
 
       await _log(txn, 'sale', '$receiptNo total=${totals.total}', actor);
@@ -1246,9 +1397,16 @@ class ShopRepository {
       whereArgs: [id],
       orderBy: 'id ASC',
     );
+    final paymentRows = await db.query(
+      'sale_payments',
+      where: 'sale_id = ?',
+      whereArgs: [id],
+      orderBy: 'id ASC',
+    );
     return SaleDetail(
       sale: Sale.fromMap(saleRows.first),
       items: itemRows.map(SaleItem.fromMap).toList(),
+      payments: paymentRows.map(SalePayment.fromMap).toList(),
     );
   }
 
@@ -1322,6 +1480,15 @@ class ShopRepository {
             'actor': actor,
             'created_at': _nowIso(),
           });
+        }
+        // Reverse loyalty: take back earned points, return redeemed
+        // ones, never below zero (earned points may already be spent).
+        if (sale.pointsEarned != 0 || sale.pointsRedeemed != 0) {
+          await txn.rawUpdate(
+            'UPDATE customers '
+            'SET points = MAX(points - ? + ?, 0) WHERE id = ?',
+            [sale.pointsEarned, sale.pointsRedeemed, sale.customerId],
+          );
         }
       }
       await txn.update(
@@ -1496,15 +1663,20 @@ class ShopRepository {
     final result = <PaymentMethod, int>{
       for (final method in PaymentMethod.values) method: 0,
     };
+    // Tendered amounts per method from sale_payments (split sales
+    // count towards each method they used; a credit row is only the
+    // amount left owing, not the whole sale).
     final rows = await db.rawQuery(
-      'SELECT payment_method, COALESCE(SUM(total), 0) AS v FROM sales '
-      "WHERE status = 'completed' AND created_at >= ? AND created_at < ? "
-      'GROUP BY payment_method',
+      'SELECT sp.method AS method, COALESCE(SUM(sp.amount), 0) AS v '
+      'FROM sale_payments sp JOIN sales s ON s.id = sp.sale_id '
+      "WHERE s.status = 'completed' "
+      'AND s.created_at >= ? AND s.created_at < ? '
+      'GROUP BY sp.method',
       [startIso, endIso],
     );
     for (final row in rows) {
       final method =
-          PaymentMethodX.fromDb((row['payment_method'] ?? 'cash').toString());
+          PaymentMethodX.fromDb((row['method'] ?? 'cash').toString());
       result[method] = (result[method] ?? 0) + _sumInt([row], 'v');
     }
     return result;
@@ -1546,9 +1718,16 @@ class ShopRepository {
       'GROUP BY supplier_id HAVING balance > 0)',
     );
 
+    final expensesToday = await db.rawQuery(
+      'SELECT COALESCE(SUM(amount), 0) AS v FROM expenses '
+      'WHERE created_at >= ? AND created_at < ?',
+      [dayStart.toIso8601String(), dayEnd.toIso8601String()],
+    );
+
     return DashboardData(
       todaySales: _sumInt(today, 'sales'),
       todayProfit: _sumInt(today, 'profit'),
+      todayExpenses: _sumInt(expensesToday, 'v'),
       todayCount: _sumInt(today, 'c'),
       lowStockCount: _sumInt(low, 'c'),
       expiringCount: _sumInt(expiring, 'c'),
@@ -1559,6 +1738,10 @@ class ShopRepository {
   }
 
   /// Daily close for [day] (time of day is ignored).
+  ///
+  /// `cashExpected` = opening float + cash payments on completed sales
+  /// - cash payments on refunded sales - cash expenses + cash in
+  /// - cash out, all for that day (sales by their sale date).
   Future<DaySummary> daySummary(DateTime day) async {
     final start = DateTime(day.year, day.month, day.day);
     final end = start.add(const Duration(days: 1));
@@ -1572,19 +1755,18 @@ class ShopRepository {
       'AND created_at >= ? AND created_at < ?',
       [startIso, endIso],
     );
-    // Cash into the drawer: cash sales (paid - change = total) plus cash
-    // paid towards credit sales, minus cash handed back on refunds.
-    final cashIn = await db.rawQuery(
-      'SELECT COALESCE(SUM(paid_amount - change_amount), 0) AS v '
-      "FROM sales WHERE status = 'completed' "
-      "AND payment_method IN ('cash', 'credit') "
-      'AND created_at >= ? AND created_at < ?',
+    final cashPayments = await db.rawQuery(
+      'SELECT COALESCE(SUM(sp.amount), 0) AS v '
+      'FROM sale_payments sp JOIN sales s ON s.id = sp.sale_id '
+      "WHERE s.status = 'completed' AND sp.method = 'cash' "
+      'AND s.created_at >= ? AND s.created_at < ?',
       [startIso, endIso],
     );
     final cashRefunds = await db.rawQuery(
-      'SELECT COALESCE(SUM(total), 0) AS v FROM sales '
-      "WHERE status = 'refunded' AND payment_method = 'cash' "
-      'AND created_at >= ? AND created_at < ?',
+      'SELECT COALESCE(SUM(sp.amount), 0) AS v '
+      'FROM sale_payments sp JOIN sales s ON s.id = sp.sale_id '
+      "WHERE s.status = 'refunded' AND sp.method = 'cash' "
+      'AND s.created_at >= ? AND s.created_at < ?',
       [startIso, endIso],
     );
     final refunds = await db.rawQuery(
@@ -1598,6 +1780,35 @@ class ShopRepository {
       'WHERE amount > 0 AND created_at >= ? AND created_at < ?',
       [startIso, endIso],
     );
+    final expenses = await db.rawQuery(
+      'SELECT COALESCE(SUM(amount), 0) AS v FROM expenses '
+      'WHERE created_at >= ? AND created_at < ?',
+      [startIso, endIso],
+    );
+    final cashExpenses = await db.rawQuery(
+      'SELECT COALESCE(SUM(amount), 0) AS v FROM expenses '
+      "WHERE payment_method = 'cash' "
+      'AND created_at >= ? AND created_at < ?',
+      [startIso, endIso],
+    );
+    final movements = await db.rawQuery(
+      'SELECT kind, COALESCE(SUM(amount), 0) AS v FROM cash_movements '
+      'WHERE created_at >= ? AND created_at < ? GROUP BY kind',
+      [startIso, endIso],
+    );
+    var openingFloat = 0;
+    var cashIn = 0;
+    var cashOut = 0;
+    for (final row in movements) {
+      switch (row['kind']?.toString()) {
+        case 'opening':
+          openingFloat = _sumInt([row], 'v');
+        case 'in':
+          cashIn = _sumInt([row], 'v');
+        case 'out':
+          cashOut = _sumInt([row], 'v');
+      }
+    }
 
     return DaySummary(
       day: start,
@@ -1605,9 +1816,18 @@ class ShopRepository {
       profit: _sumInt(completed, 'profit'),
       saleCount: _sumInt(completed, 'c'),
       byMethod: await _byMethod(startIso, endIso),
-      cashExpected: _sumInt(cashIn, 'v') - _sumInt(cashRefunds, 'v'),
+      cashExpected: openingFloat +
+          _sumInt(cashPayments, 'v') -
+          _sumInt(cashRefunds, 'v') -
+          _sumInt(cashExpenses, 'v') +
+          cashIn -
+          cashOut,
       creditGiven: _sumInt(creditGiven, 'v'),
       refundsTotal: _sumInt(refunds, 'v'),
+      expenses: _sumInt(expenses, 'v'),
+      openingFloat: openingFloat,
+      cashIn: cashIn,
+      cashOut: cashOut,
     );
   }
 
@@ -1622,6 +1842,11 @@ class ShopRepository {
       'AND created_at >= ? AND created_at < ?',
       [from.toIso8601String(), end.toIso8601String()],
     );
+    final expenses = await db.rawQuery(
+      'SELECT COALESCE(SUM(amount), 0) AS v FROM expenses '
+      'WHERE created_at >= ? AND created_at < ?',
+      [from.toIso8601String(), end.toIso8601String()],
+    );
     return RangeSummary(
       totalSales: _sumInt(rows, 'sales'),
       profit: _sumInt(rows, 'profit'),
@@ -1630,6 +1855,7 @@ class ShopRepository {
         from.toIso8601String(),
         end.toIso8601String(),
       ),
+      expenses: _sumInt(expenses, 'v'),
     );
   }
 
@@ -1676,8 +1902,18 @@ class ShopRepository {
       'GROUP BY m',
       [start.toIso8601String(), end.toIso8601String()],
     );
+    final expenseRows = await db.rawQuery(
+      "SELECT CAST(strftime('%m', created_at) AS INTEGER) AS m, "
+      'COALESCE(SUM(amount), 0) AS v FROM expenses '
+      'WHERE created_at >= ? AND created_at < ? '
+      'GROUP BY m',
+      [start.toIso8601String(), end.toIso8601String()],
+    );
     final byMonth = <int, Map<String, Object?>>{
       for (final row in rows) _sumInt([row], 'm'): row,
+    };
+    final expensesByMonth = <int, int>{
+      for (final row in expenseRows) _sumInt([row], 'm'): _sumInt([row], 'v'),
     };
     return [
       for (var month = 1; month <= 12; month++)
@@ -1690,8 +1926,349 @@ class ShopRepository {
               [if (byMonth[month] != null) byMonth[month]!], 'profit'),
           saleCount:
               _sumInt([if (byMonth[month] != null) byMonth[month]!], 'c'),
+          expenses: expensesByMonth[month] ?? 0,
         ),
     ];
+  }
+
+  // -------------------------------------------------------------------------
+  // Expenses & cash movements
+  // -------------------------------------------------------------------------
+
+  /// Records a shop expense. [amount] is positive integer MMK.
+  Future<int> addExpense({
+    required String category,
+    required int amount,
+    String note = '',
+    PaymentMethod paymentMethod = PaymentMethod.cash,
+    required String actor,
+  }) async {
+    if (category.trim().isEmpty) {
+      throw ArgumentError('Expense category is required');
+    }
+    if (amount <= 0) {
+      throw ArgumentError('Expense amount must be positive: $amount');
+    }
+    return db.transaction((txn) async {
+      final id = await txn.insert('expenses', {
+        'category': category.trim(),
+        'amount': amount,
+        'note': note,
+        'payment_method': paymentMethod.dbValue,
+        'actor': actor,
+        'is_sample': 0,
+        'created_at': _nowIso(),
+      });
+      await _log(txn, 'expense_add', '$category $amount', actor);
+      return id;
+    });
+  }
+
+  /// Expenses newest first. [from]/[to] bound `created_at`; a [to] at
+  /// exactly midnight includes that whole day.
+  Future<List<Expense>> listExpenses({
+    DateTime? from,
+    DateTime? to,
+    int limit = 200,
+  }) async {
+    final where = <String>[];
+    final args = <Object?>[];
+    if (from != null) {
+      where.add('created_at >= ?');
+      args.add(from.toIso8601String());
+    }
+    if (to != null) {
+      final end = _rangeEndExclusive(to);
+      if (end == to) {
+        where.add('created_at <= ?');
+        args.add(to.toIso8601String());
+      } else {
+        where.add('created_at < ?');
+        args.add(end.toIso8601String());
+      }
+    }
+    final rows = await db.query(
+      'expenses',
+      where: where.isEmpty ? null : where.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+      orderBy: 'created_at DESC, id DESC',
+      limit: limit,
+    );
+    return rows.map(Expense.fromMap).toList();
+  }
+
+  Future<void> deleteExpense(int id, {required String actor}) async {
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'expenses',
+        columns: ['category', 'amount'],
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      await txn.delete('expenses', where: 'id = ?', whereArgs: [id]);
+      final detail = rows.isEmpty
+          ? 'id=$id'
+          : '${rows.first['category']} ${rows.first['amount']}';
+      await _log(txn, 'expense_delete', detail, actor);
+    });
+  }
+
+  /// Expense totals per category between [from] and [to] (a [to] at
+  /// exactly midnight includes that whole day), integer MMK.
+  Future<Map<String, int>> expensesByCategory(
+    DateTime from,
+    DateTime to,
+  ) async {
+    final end = _rangeEndExclusive(to);
+    final rows = await db.rawQuery(
+      'SELECT category, COALESCE(SUM(amount), 0) AS v FROM expenses '
+      'WHERE created_at >= ? AND created_at < ? '
+      'GROUP BY category ORDER BY v DESC',
+      [from.toIso8601String(), end.toIso8601String()],
+    );
+    return {
+      for (final row in rows)
+        (row['category'] ?? '').toString(): _sumInt([row], 'v'),
+    };
+  }
+
+  /// Records a cash-drawer movement. [kind] is `opening`, `in` or
+  /// `out`; [amount] is positive integer MMK.
+  Future<int> addCashMovement({
+    required String kind,
+    required int amount,
+    String note = '',
+    required String actor,
+  }) async {
+    if (kind != 'opening' && kind != 'in' && kind != 'out') {
+      throw ArgumentError(
+        "Cash movement kind must be 'opening', 'in' or 'out': $kind",
+      );
+    }
+    if (amount <= 0) {
+      throw ArgumentError('Cash movement amount must be positive: $amount');
+    }
+    return db.transaction((txn) async {
+      final id = await txn.insert('cash_movements', {
+        'kind': kind,
+        'amount': amount,
+        'note': note,
+        'actor': actor,
+        'created_at': _nowIso(),
+      });
+      await _log(txn, 'cash_movement', '$kind $amount', actor);
+      return id;
+    });
+  }
+
+  /// Cash movements newest first, optionally only those on [day].
+  Future<List<CashMovement>> listCashMovements({
+    DateTime? day,
+    int limit = 100,
+  }) async {
+    final rows = await db.query(
+      'cash_movements',
+      where: day == null ? null : 'created_at >= ? AND created_at < ?',
+      whereArgs: day == null
+          ? null
+          : [
+              DateTime(day.year, day.month, day.day).toIso8601String(),
+              DateTime(day.year, day.month, day.day)
+                  .add(const Duration(days: 1))
+                  .toIso8601String(),
+            ],
+      orderBy: 'created_at DESC, id DESC',
+      limit: limit,
+    );
+    return rows.map(CashMovement.fromMap).toList();
+  }
+
+  // -------------------------------------------------------------------------
+  // Stocktake, bulk pricing, reorder & extra reports
+  // -------------------------------------------------------------------------
+
+  /// Applies a stocktake: [countedByProductId] maps product id to the
+  /// counted quantity in base units. Products whose count differs
+  /// from system stock are corrected with a stock movement; returns
+  /// how many products were adjusted. All-or-nothing.
+  Future<int> applyStocktake({
+    required Map<int, int> countedByProductId,
+    required String actor,
+  }) async {
+    for (final entry in countedByProductId.entries) {
+      if (entry.value < 0) {
+        throw ArgumentError(
+          'Counted quantity cannot be negative for product '
+          '${entry.key}: ${entry.value}',
+        );
+      }
+    }
+    return db.transaction((txn) async {
+      var adjusted = 0;
+      for (final entry in countedByProductId.entries) {
+        final rows = await txn.query(
+          'products',
+          columns: ['name', 'stock_base_qty'],
+          where: 'id = ?',
+          whereArgs: [entry.key],
+          limit: 1,
+        );
+        if (rows.isEmpty) {
+          throw StateError('Product ${entry.key} not found');
+        }
+        final systemQty = _sumInt(rows, 'stock_base_qty');
+        final variance = stocktakeVariance(
+          systemQty: systemQty,
+          countedQty: entry.value,
+        );
+        if (variance == 0) continue;
+        await txn.update(
+          'products',
+          {'stock_base_qty': entry.value},
+          where: 'id = ?',
+          whereArgs: [entry.key],
+        );
+        await txn.insert('stock_movements', {
+          'product_id': entry.key,
+          'product_name': rows.first['name'],
+          'delta_base_qty': variance,
+          'reason': 'လက်ကျန်စစ်ဆေး (stocktake)',
+          'actor': actor,
+          'created_at': _nowIso(),
+        });
+        adjusted++;
+      }
+      await _log(
+        txn,
+        'stocktake',
+        'checked=${countedByProductId.length} adjusted=$adjusted',
+        actor,
+      );
+      return adjusted;
+    });
+  }
+
+  /// Adjusts retail and wholesale prices of active products by
+  /// [percent] (positive = increase, negative = decrease), optionally
+  /// only one [categoryId]. Zero prices stay zero. Returns how many
+  /// products actually changed.
+  Future<int> bulkAdjustPrices({
+    int? categoryId,
+    required int percent,
+    required String actor,
+  }) async {
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        'products',
+        where: categoryId == null
+            ? 'is_active = 1'
+            : 'is_active = 1 AND category_id = ?',
+        whereArgs: categoryId == null ? null : [categoryId],
+        orderBy: 'id ASC',
+      );
+      var changed = 0;
+      for (final row in rows) {
+        final product = Product.fromMap(row);
+        final retail = bulkAdjustedPrice(product.retailPrice, percent);
+        final wholesale =
+            bulkAdjustedPrice(product.wholesalePrice, percent);
+        if (retail == product.retailPrice &&
+            wholesale == product.wholesalePrice) {
+          continue;
+        }
+        await txn.update(
+          'products',
+          {'retail_price': retail, 'wholesale_price': wholesale},
+          where: 'id = ?',
+          whereArgs: [product.id],
+        );
+        changed++;
+      }
+      await _log(
+        txn,
+        'bulk_price_adjust',
+        'percent=$percent category=${categoryId ?? 'all'} '
+            'changed=$changed',
+        actor,
+      );
+      return changed;
+    });
+  }
+
+  /// Low-stock products with a suggested reorder quantity each.
+  Future<List<ReorderItem>> reorderList() async {
+    final products = await lowStock();
+    return [
+      for (final product in products)
+        ReorderItem(
+          product: product,
+          suggestedQty: suggestedReorderQty(
+            stockQty: product.stockBaseQty,
+            threshold: product.lowStockThreshold,
+          ),
+        ),
+    ];
+  }
+
+  /// One customer's sales, newest first (all statuses).
+  Future<List<Sale>> customerSales(int customerId, {int limit = 50}) async {
+    final rows = await db.query(
+      'sales',
+      where: 'customer_id = ?',
+      whereArgs: [customerId],
+      orderBy: 'created_at DESC, id DESC',
+      limit: limit,
+    );
+    return rows.map(Sale.fromMap).toList();
+  }
+
+  /// Completed-sales totals per staff member between [from] and [to]
+  /// (a [to] at exactly midnight includes that whole day), best first.
+  Future<List<StaffSales>> staffSales(DateTime from, DateTime to) async {
+    final end = _rangeEndExclusive(to);
+    final rows = await db.rawQuery(
+      'SELECT actor, COALESCE(SUM(total), 0) AS sales, COUNT(*) AS c, '
+      'COALESCE(SUM(profit_estimate), 0) AS profit FROM sales '
+      "WHERE status = 'completed' "
+      'AND created_at >= ? AND created_at < ? '
+      'GROUP BY actor ORDER BY sales DESC',
+      [from.toIso8601String(), end.toIso8601String()],
+    );
+    return rows
+        .map(
+          (row) => StaffSales(
+            actor: (row['actor'] ?? '').toString(),
+            totalSales: _sumInt([row], 'sales'),
+            saleCount: _sumInt([row], 'c'),
+            profit: _sumInt([row], 'profit'),
+          ),
+        )
+        .toList();
+  }
+
+  /// Active products with the least quantity sold (base units) between
+  /// [from] and [to], including products with no sales at all in the
+  /// range. Slowest first.
+  Future<List<Product>> slowProducts(
+    DateTime from,
+    DateTime to, {
+    int limit = 10,
+  }) async {
+    final end = _rangeEndExclusive(to);
+    final rows = await db.rawQuery(
+      'SELECT p.*, COALESCE(SUM(CASE WHEN s.id IS NOT NULL '
+      'THEN i.qty * i.unit_factor ELSE 0 END), 0) AS qty_sold '
+      'FROM products p '
+      'LEFT JOIN sale_items i ON i.product_id = p.id '
+      'LEFT JOIN sales s ON s.id = i.sale_id '
+      "AND s.status = 'completed' "
+      'AND s.created_at >= ? AND s.created_at < ? '
+      'WHERE p.is_active = 1 '
+      'GROUP BY p.id ORDER BY qty_sold ASC, p.name ASC LIMIT ?',
+      [from.toIso8601String(), end.toIso8601String(), limit],
+    );
+    return rows.map(Product.fromMap).toList();
   }
 
   // -------------------------------------------------------------------------
@@ -1703,7 +2280,8 @@ class ShopRepository {
       'SELECT '
       '(SELECT COUNT(*) FROM products WHERE is_sample = 1) + '
       '(SELECT COUNT(*) FROM customers WHERE is_sample = 1) + '
-      '(SELECT COUNT(*) FROM suppliers WHERE is_sample = 1) AS c',
+      '(SELECT COUNT(*) FROM suppliers WHERE is_sample = 1) + '
+      '(SELECT COUNT(*) FROM expenses WHERE is_sample = 1) AS c',
     );
     return _sumInt(rows, 'c') > 0;
   }
@@ -1732,6 +2310,7 @@ class ShopRepository {
         '(SELECT id FROM suppliers WHERE is_sample = 1)',
       );
       await txn.delete('suppliers', where: 'is_sample = 1');
+      await txn.delete('expenses', where: 'is_sample = 1');
       await txn.insert(
         'settings',
         {'key': 'sample_seeded', 'value': '1'},
