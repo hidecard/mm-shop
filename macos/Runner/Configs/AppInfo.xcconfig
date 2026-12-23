@@ -1,0 +1,7 @@
+// Application-level settings for the Runner target.
+
+PRODUCT_NAME = Mm Shop
+
+PRODUCT_BUNDLE_IDENTIFIER = com.hidecard.mmshop
+
+PRODUCT_COPYRIGHT = Copyright © 2026 Arkar Yan. All rights reserved.
