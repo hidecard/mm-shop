@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  analyze-test:
+    name: Analyze and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.35.7
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+      - name: Test
+        run: flutter test
+
+  build-android:
+    name: Build Android APK
+    needs: analyze-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.35.7
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Build release APK
+        run: flutter build apk --release
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mm-shop-android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows
+    needs: analyze-test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.35.7
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Build Windows release
+        run: flutter build windows --release
+      - name: Zip release folder
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release -DestinationPath mm-shop-windows.zip
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: mm-shop-windows
+          path: mm-shop-windows.zip
+          if-no-files-found: error
+
+  build-macos:
+    name: Build macOS
+    needs: analyze-test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.35.7
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Build macOS release
+        run: flutter build macos --release
+      - name: Zip app bundle
+        run: ditto -c -k --sequesterRsrc --keepParent "build/macos/Build/Products/Release/Mm Shop.app" mm-shop-macos.zip
+      - name: Upload macOS build
+        uses: actions/upload-artifact@v4
+        with:
+          name: mm-shop-macos
+          path: mm-shop-macos.zip
+          if-no-files-found: error
