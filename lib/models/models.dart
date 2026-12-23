@@ -332,6 +332,7 @@ class Customer {
     this.address = '',
     this.creditLimit = 0,
     this.balance = 0,
+    this.points = 0,
     this.isSample = false,
   });
 
@@ -342,6 +343,9 @@ class Customer {
 
   /// Integer MMK. 0 means no explicit limit was set.
   final int creditLimit;
+
+  /// Loyalty points balance (1 point per full 1000 MMK spent).
+  final int points;
 
   /// Computed from the credit ledger (positive = customer owes the shop).
   /// Never stored as a column; [fromMap] reads it when a query provides it.
@@ -355,6 +359,7 @@ class Customer {
         'phone': phone,
         'address': address,
         'credit_limit': creditLimit,
+        'points': points,
         'is_sample': isSample ? 1 : 0,
       };
 
@@ -365,6 +370,7 @@ class Customer {
         address: _str(map['address']),
         creditLimit: _int(map['credit_limit']),
         balance: _int(map['balance']),
+        points: _int(map['points']),
         isSample: _bool(map['is_sample']),
       );
 
@@ -375,6 +381,7 @@ class Customer {
     String? address,
     int? creditLimit,
     int? balance,
+    int? points,
     bool? isSample,
   }) =>
       Customer(
@@ -384,6 +391,7 @@ class Customer {
         address: address ?? this.address,
         creditLimit: creditLimit ?? this.creditLimit,
         balance: balance ?? this.balance,
+        points: points ?? this.points,
         isSample: isSample ?? this.isSample,
       );
 }
@@ -465,6 +473,8 @@ class Sale {
     this.status = SaleStatus.completed,
     this.actor = '',
     this.note = '',
+    this.pointsEarned = 0,
+    this.pointsRedeemed = 0,
   });
 
   final int? id;
@@ -492,6 +502,10 @@ class Sale {
   final String actor;
   final String note;
 
+  /// Loyalty points earned / redeemed on this sale (0 for walk-ins).
+  final int pointsEarned;
+  final int pointsRedeemed;
+
   Map<String, Object?> toMap() => {
         if (id != null) 'id': id,
         'receipt_no': receiptNo,
@@ -509,6 +523,8 @@ class Sale {
         'status': status.dbValue,
         'actor': actor,
         'note': note,
+        'points_earned': pointsEarned,
+        'points_redeemed': pointsRedeemed,
       };
 
   factory Sale.fromMap(Map<String, Object?> map) => Sale(
@@ -529,6 +545,8 @@ class Sale {
         status: SaleStatusX.fromDb(_str(map['status'], 'completed')),
         actor: _str(map['actor']),
         note: _str(map['note']),
+        pointsEarned: _int(map['points_earned']),
+        pointsRedeemed: _int(map['points_redeemed']),
       );
 }
 
@@ -595,10 +613,51 @@ class SaleItem {
 }
 
 class SaleDetail {
-  const SaleDetail({required this.sale, required this.items});
+  const SaleDetail({
+    required this.sale,
+    required this.items,
+    this.payments = const [],
+  });
 
   final Sale sale;
   final List<SaleItem> items;
+
+  /// How the sale was tendered (split payments included). Rows sum to
+  /// the sale total; a credit row is the amount left owing.
+  final List<SalePayment> payments;
+}
+
+/// One tendered portion of a sale (see `sale_payments` table). For a
+/// split sale there is one row per method; the cash row is already
+/// reduced by any change handed back.
+class SalePayment {
+  const SalePayment({
+    this.id,
+    required this.saleId,
+    required this.method,
+    required this.amount,
+  });
+
+  final int? id;
+  final int saleId;
+  final PaymentMethod method;
+
+  /// Integer MMK.
+  final int amount;
+
+  Map<String, Object?> toMap() => {
+        if (id != null) 'id': id,
+        'sale_id': saleId,
+        'method': method.dbValue,
+        'amount': amount,
+      };
+
+  factory SalePayment.fromMap(Map<String, Object?> map) => SalePayment(
+        id: _intOrNull(map['id']),
+        saleId: _int(map['sale_id']),
+        method: PaymentMethodX.fromDb(_str(map['method'], 'cash')),
+        amount: _int(map['amount']),
+      );
 }
 
 /// One line of the in-progress cart. [qty] counts selling units
@@ -964,6 +1023,7 @@ class ShopSettings {
     this.currencyLabel = 'MMK',
     this.language = 'my',
     this.licenceKey = '',
+    this.printerIp = '',
     this.lastBackupAt,
     this.sampleSeeded = false,
   });
@@ -981,6 +1041,9 @@ class ShopSettings {
   /// 'my' (Burmese) or 'en' (English).
   final String language;
   final String licenceKey;
+
+  /// LAN receipt-printer IP address ('' = no network printer set).
+  final String printerIp;
 
   /// ISO-8601 timestamp of the last successful backup export.
   final String? lastBackupAt;
@@ -1001,6 +1064,7 @@ class ShopSettings {
     String? currencyLabel,
     String? language,
     String? licenceKey,
+    String? printerIp,
     String? lastBackupAt,
     bool? sampleSeeded,
   }) =>
@@ -1014,6 +1078,7 @@ class ShopSettings {
         currencyLabel: currencyLabel ?? this.currencyLabel,
         language: language ?? this.language,
         licenceKey: licenceKey ?? this.licenceKey,
+        printerIp: printerIp ?? this.printerIp,
         lastBackupAt: lastBackupAt ?? this.lastBackupAt,
         sampleSeeded: sampleSeeded ?? this.sampleSeeded,
       );
@@ -1027,6 +1092,7 @@ class DashboardData {
   const DashboardData({
     this.todaySales = 0,
     this.todayProfit = 0,
+    this.todayExpenses = 0,
     this.todayCount = 0,
     this.lowStockCount = 0,
     this.expiringCount = 0,
@@ -1038,7 +1104,13 @@ class DashboardData {
   /// All integer MMK except the counts.
   final int todaySales;
   final int todayProfit;
+
+  /// Today's recorded expenses, integer MMK.
+  final int todayExpenses;
   final int todayCount;
+
+  /// Gross profit minus today's expenses.
+  int get todayNetProfit => todayProfit - todayExpenses;
   final int lowStockCount;
 
   /// Products expiring within 30 days (or already expired) with stock left.
@@ -1064,6 +1136,10 @@ class DaySummary {
     this.cashExpected = 0,
     this.creditGiven = 0,
     this.refundsTotal = 0,
+    this.expenses = 0,
+    this.openingFloat = 0,
+    this.cashIn = 0,
+    this.cashOut = 0,
   });
 
   final DateTime day;
@@ -1076,9 +1152,20 @@ class DaySummary {
   /// Completed-sale totals per payment method (all methods present).
   final Map<PaymentMethod, int> byMethod;
 
-  /// Cash that should be in the drawer from today's sales: cash sales
-  /// plus cash paid towards credit sales, minus cash refunds.
+  /// Cash that should be in the drawer: opening float + cash payments
+  /// - cash refunds - cash expenses + cash in - cash out.
   final int cashExpected;
+
+  /// Recorded expenses for the day, integer MMK (all payment methods).
+  final int expenses;
+
+  /// Cash movements for the day, integer MMK.
+  final int openingFloat;
+  final int cashIn;
+  final int cashOut;
+
+  /// Gross profit minus expenses.
+  int get netProfit => profit - expenses;
 
   /// New credit given today (positive credit-ledger entries).
   final int creditGiven;
@@ -1093,12 +1180,19 @@ class RangeSummary {
     this.profit = 0,
     this.saleCount = 0,
     this.byMethod = const {},
+    this.expenses = 0,
   });
 
   final int totalSales;
   final int profit;
   final int saleCount;
   final Map<PaymentMethod, int> byMethod;
+
+  /// Recorded expenses in the range, integer MMK.
+  final int expenses;
+
+  /// Gross profit minus expenses.
+  int get netProfit => profit - expenses;
 }
 
 class TopProduct {
@@ -1124,6 +1218,7 @@ class MonthSummary {
     this.totalSales = 0,
     this.profit = 0,
     this.saleCount = 0,
+    this.expenses = 0,
   });
 
   final int year;
@@ -1133,4 +1228,128 @@ class MonthSummary {
   final int totalSales;
   final int profit;
   final int saleCount;
+
+  /// Recorded expenses in the month, integer MMK.
+  final int expenses;
+
+  /// Gross profit minus expenses.
+  int get netProfit => profit - expenses;
+}
+
+// ---------------------------------------------------------------------------
+// Expenses / cash movements / staff & reorder reports
+// ---------------------------------------------------------------------------
+
+/// A shop expense (rent, transport, electricity, ...), integer MMK.
+class Expense {
+  const Expense({
+    this.id,
+    required this.category,
+    required this.amount,
+    this.note = '',
+    this.paymentMethod = PaymentMethod.cash,
+    this.actor = '',
+    this.isSample = false,
+    required this.createdAt,
+  });
+
+  final int? id;
+  final String category;
+
+  /// Integer MMK.
+  final int amount;
+  final String note;
+  final PaymentMethod paymentMethod;
+  final String actor;
+  final bool isSample;
+  final DateTime createdAt;
+
+  Map<String, Object?> toMap() => {
+        if (id != null) 'id': id,
+        'category': category,
+        'amount': amount,
+        'note': note,
+        'payment_method': paymentMethod.dbValue,
+        'actor': actor,
+        'is_sample': isSample ? 1 : 0,
+        'created_at': createdAt.toIso8601String(),
+      };
+
+  factory Expense.fromMap(Map<String, Object?> map) => Expense(
+        id: _intOrNull(map['id']),
+        category: _str(map['category']),
+        amount: _int(map['amount']),
+        note: _str(map['note']),
+        paymentMethod:
+            PaymentMethodX.fromDb(_str(map['payment_method'], 'cash')),
+        actor: _str(map['actor']),
+        isSample: _bool(map['is_sample']),
+        createdAt: _date(map['created_at']),
+      );
+}
+
+/// A manual cash-drawer movement. [kind] is `opening` (start-of-day
+/// float), `in` (cash added) or `out` (cash taken out, e.g. banked).
+/// [amount] is always positive; the kind gives the direction.
+class CashMovement {
+  const CashMovement({
+    this.id,
+    required this.kind,
+    required this.amount,
+    this.note = '',
+    this.actor = '',
+    required this.createdAt,
+  });
+
+  final int? id;
+  final String kind;
+
+  /// Positive integer MMK.
+  final int amount;
+  final String note;
+  final String actor;
+  final DateTime createdAt;
+
+  Map<String, Object?> toMap() => {
+        if (id != null) 'id': id,
+        'kind': kind,
+        'amount': amount,
+        'note': note,
+        'actor': actor,
+        'created_at': createdAt.toIso8601String(),
+      };
+
+  factory CashMovement.fromMap(Map<String, Object?> map) => CashMovement(
+        id: _intOrNull(map['id']),
+        kind: _str(map['kind']),
+        amount: _int(map['amount']),
+        note: _str(map['note']),
+        actor: _str(map['actor']),
+        createdAt: _date(map['created_at']),
+      );
+}
+
+/// Completed-sales totals for one staff member over a range.
+class StaffSales {
+  const StaffSales({
+    required this.actor,
+    this.totalSales = 0,
+    this.saleCount = 0,
+    this.profit = 0,
+  });
+
+  final String actor;
+
+  /// Integer MMK.
+  final int totalSales;
+  final int saleCount;
+  final int profit;
+}
+
+/// A low-stock product with a suggested reorder quantity (base units).
+class ReorderItem {
+  const ReorderItem({required this.product, required this.suggestedQty});
+
+  final Product product;
+  final int suggestedQty;
 }
