@@ -34,7 +34,7 @@ class SectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      margin: const EdgeInsets.symmetric(vertical: 6),
+      margin: const EdgeInsets.symmetric(vertical: 8),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -277,6 +277,27 @@ String fmtDate(DateTime d) =>
 String fmtDateTime(DateTime d) =>
     '${fmtDate(d)} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
+/// Small "sample data" pill (a full Chip is too tall inside rows).
+class SampleBadge extends StatelessWidget {
+  final String label;
+  const SampleBadge(this.label, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: scheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Text(label,
+          style: TextStyle(
+              fontSize: 11, color: scheme.onSecondaryContainer)),
+    );
+  }
+}
+
 /// Label/value row used in summaries and detail dialogs.
 class InfoRow extends StatelessWidget {
   final String label;
@@ -294,7 +315,7 @@ class InfoRow extends StatelessWidget {
             ?.copyWith(fontWeight: FontWeight.bold)
         : Theme.of(context).textTheme.bodyLarge;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
           Expanded(child: Text(label, style: style)),
