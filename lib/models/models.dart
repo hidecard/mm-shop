@@ -1140,6 +1140,9 @@ class DaySummary {
     this.openingFloat = 0,
     this.cashIn = 0,
     this.cashOut = 0,
+    this.cashSales = 0,
+    this.cashRefunds = 0,
+    this.cashExpenses = 0,
   });
 
   final DateTime day;
@@ -1163,6 +1166,14 @@ class DaySummary {
   final int openingFloat;
   final int cashIn;
   final int cashOut;
+
+  /// Drawer breakdown so a low/negative [cashExpected] is explainable:
+  /// cashExpected = openingFloat + cashSales - cashRefunds
+  /// - cashExpenses + cashIn - cashOut. Non-cash methods (KBZPay,
+  /// WavePay, CBPay, credit) never touch the drawer.
+  final int cashSales;
+  final int cashRefunds;
+  final int cashExpenses;
 
   /// Gross profit minus expenses.
   int get netProfit => profit - expenses;
