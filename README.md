@@ -14,6 +14,33 @@ on the shop's own LAN, by IP address.
 တစ်သက်လုံး အသုံးပြုနိုင်ရန် ရည်ရွယ်ထားသည်။
 
 
+## v1.3.1 fixes
+
+- Single app bar on every sub-screen (duplicate title/back removed)
+- Barcode label Myanmar names render correctly (bundled font, natural
+  line height, no synthetic bold)
+- Product add/edit barcode field has a camera scan button
+- Owner vs cashier roles enforced (matrix below)
+- Light/dark chip contrast fixed (payment/category/quick-amount chips)
+
+## Roles: owner (ဆိုင်ရှင်) vs cashier (အရောင်းဝန်ထမ်း)
+
+| Area | Owner | Cashier |
+|---|---|---|
+| POS / sell, tables, held sales | yes | yes |
+| Products add/edit (retail/wholesale, stock qty) | yes | yes (no cost) |
+| Cost / purchase prices, purchase report, daily purchases | yes | no |
+| Profit / net-profit reports, stock value | yes | no |
+| Sales history view/reprint | yes | yes |
+| Void / refund / delete sale | yes | no |
+| Customers, receivables | yes | yes |
+| Suppliers, payables | yes | no |
+| Expenses, staff expenses | yes | no |
+| Stock view (low/expiry/reorder qty) | yes | yes |
+| Purchase-in, adjust, stocktake | yes | no |
+| Bulk price, CSV import/export | yes | no |
+| Settings, users/staff, licence, backup/restore, wipe, audit | yes | no |
+
 ## v1.3.0 additions
 
 - SAS-parity screens: categories, units + conversion, expiry list,

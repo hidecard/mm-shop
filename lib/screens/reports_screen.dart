@@ -18,8 +18,16 @@ class _ReportData {
   final List<StaffSales> staffSales;
   final List<Product> slow;
   final List<CashMovement> cashMovements;
-  const _ReportData(this.day, this.range, this.months, this.top,
-      this.stockValue, this.staffSales, this.slow, this.cashMovements);
+  const _ReportData(
+    this.day,
+    this.range,
+    this.months,
+    this.top,
+    this.stockValue,
+    this.staffSales,
+    this.slow,
+    this.cashMovements,
+  );
 }
 
 class ReportsScreen extends StatefulWidget {
@@ -77,8 +85,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
   void _reload(AppState state) => setState(() => _future = _load(state));
 
   Future<void> _exportSales(AppState state) async {
-    final sales = await state.repo
-        .listSales(from: _range.start, to: _range.end, limit: 10000);
+    final sales = await state.repo.listSales(
+      from: _range.start,
+      to: _range.end,
+      limit: 10000,
+    );
     final path = await BackupService.exportTextFile(
       suggestedName: 'sales.csv',
       content: salesToCsv(sales),
@@ -117,8 +128,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       ChoiceChip(
                         label: Text(entry.$2),
                         selected: kind == entry.$1,
-                        onSelected: (_) =>
-                            setLocal(() => kind = entry.$1),
+                        onSelected: (_) => setLocal(() => kind = entry.$1),
                       ),
                   ],
                 ),
@@ -138,11 +148,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(s.cancel)),
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(s.cancel),
+            ),
             FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(s.save)),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(s.save),
+            ),
           ],
         ),
       ),
@@ -168,11 +180,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   String _cashKindLabel(AppState state, String kind) => switch (kind) {
-        'opening' => state.s.openingFloat,
-        'in' => state.s.cashIn,
-        'out' => state.s.cashOut,
-        _ => kind,
-      };
+    'opening' => state.s.openingFloat,
+    'in' => state.s.cashIn,
+    'out' => state.s.cashOut,
+    _ => kind,
+  };
 
   Widget _byMethod(AppState state, Map<PaymentMethod, int> byMethod) {
     final s = state.s;
@@ -184,10 +196,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
       return Align(
         alignment: Alignment.centerLeft,
         child: Chip(
-            label: Text(
-                '${PaymentMethod.cash.label(s.en)} · ${formatMmk(0, state.settings.currencyLabel)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis)),
+          label: Text(
+            '${PaymentMethod.cash.label(s.en)} · ${formatMmk(0, state.settings.currencyLabel)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
       );
     }
     return Align(
@@ -199,9 +213,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
           for (final m in entries)
             Chip(
               label: Text(
-                  '${m.label(s.en)} · ${formatMmk(byMethod[m] ?? 0, state.settings.currencyLabel)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis),
+                '${m.label(s.en)} · ${formatMmk(byMethod[m] ?? 0, state.settings.currencyLabel)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
         ],
       ),
@@ -218,19 +233,22 @@ class _ReportsScreenState extends State<ReportsScreen> {
           children: [
             Icon(icon, size: 20),
             const SizedBox(height: 6),
-            Text(label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(value,
-                  maxLines: 1,
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleSmall
-                      ?.copyWith(fontWeight: FontWeight.bold)),
+              child: Text(
+                value,
+                maxLines: 1,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         ),
@@ -255,7 +273,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
         }
         if (snap.hasError) {
           return ErrorRetry(
-              s: s, error: snap.error!, onRetry: () => _reload(state));
+            s: s,
+            error: snap.error!,
+            onRetry: () => _reload(state),
+          );
         }
         final data = snap.data!;
         final counted = parseMmk(_counted.text);
@@ -266,457 +287,547 @@ class _ReportsScreenState extends State<ReportsScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1400),
               child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.assessment_outlined),
-                  label: Text(s.allReports,
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
-                  style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52)),
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => const AllReportsScreen()),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: FilledButton.icon(
-                  icon: const Icon(Icons.payments_outlined),
-                  label: Text(s.expenses,
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
-                  style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52)),
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => const ExpensesScreen()),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                // Three boxes at 320dp are ~90dp each: Burmese label
-                // and MMK value both truncate. Stack full-width
-                // below 400dp available, three-across above it.
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final boxes = [
-                      _summaryBox(s.todaySales,
-                          formatMmk(data.day.totalSales, label),
-                          Icons.trending_up_outlined),
-                      _summaryBox(s.stockValue,
-                          formatMmk(data.stockValue, label),
-                          Icons.inventory_2_outlined),
-                      _summaryBox(s.saleCount,
-                          formatQty(data.day.saleCount),
-                          Icons.receipt_long_outlined),
-                    ];
-                    if (constraints.maxWidth < 400) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          boxes[0],
-                          const SizedBox(height: 8),
-                          boxes[1],
-                          const SizedBox(height: 8),
-                          boxes[2],
-                        ],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        Expanded(child: boxes[0]),
-                        const SizedBox(width: 8),
-                        Expanded(child: boxes[1]),
-                        const SizedBox(width: 8),
-                        Expanded(child: boxes[2]),
-                      ],
-                    );
-                  },
-                ),
-              ),
-              SectionCard(
-                title: s.dailyClose,
-                icon: Icons.summarize_outlined,
-                trailing: IconButton(
-                  tooltip: s.date,
-                  icon: const Icon(Icons.calendar_month_outlined),
-                  onPressed: () async {
-                    final now = DateTime.now();
-                    final picked = await showDatePicker(
-                      context: context,
-                      initialDate: _day,
-                      firstDate: DateTime(now.year - 5),
-                      lastDate: DateTime(now.year + 1),
-                    );
-                    if (picked != null && mounted) {
-                      setState(() => _day = picked);
-                      _reload(state);
-                    }
-                  },
-                ),
-                child: Column(
-                  children: [
-                    InfoRow(label: s.date, value: Text(fmtDate(_day))),
-                    InfoRow(
-                        label: s.todaySales,
-                        bold: true,
-                        value:
-                            MoneyText(data.day.totalSales, label: label)),
-                    if (state.isOwner)
-                      InfoRow(
-                          label: s.profit,
-                          value: MoneyText(data.day.profit, label: label)),
-                    InfoRow(
-                        label: s.saleCount,
-                        value: Text(formatQty(data.day.saleCount))),
-                    const Divider(),
-                    Text(s.byPaymentMethod,
-                        style: Theme.of(context).textTheme.titleSmall),
-                    _byMethod(state, data.day.byMethod),
-                    const Divider(),
-                    InfoRow(
-                        label: s.openingFloat,
-                        value:
-                            MoneyText(data.day.openingFloat, label: label)),
-                    InfoRow(
-                        label: s.cashSales,
-                        value:
-                            MoneyText(data.day.cashSales, label: label)),
-                    if (data.day.cashRefunds > 0)
-                      InfoRow(
-                          label: s.cashRefunds,
-                          value: MoneyText(-data.day.cashRefunds,
-                              label: label)),
-                    if (data.day.cashExpenses > 0)
-                      InfoRow(
-                          label: s.cashExpenses,
-                          value: MoneyText(-data.day.cashExpenses,
-                              label: label)),
-                    if (data.day.cashIn > 0)
-                      InfoRow(
-                          label: s.cashIn,
-                          value:
-                              MoneyText(data.day.cashIn, label: label)),
-                    if (data.day.cashOut > 0)
-                      InfoRow(
-                          label: s.cashOut,
-                          value: MoneyText(-data.day.cashOut,
-                              label: label)),
-                    InfoRow(
-                        label: s.cashExpected,
-                        bold: true,
-                        value:
-                            MoneyText(data.day.cashExpected, label: label)),
-                    NumberField(
-                      controller: _counted,
-                      label: s.cashCounted,
-                      suffix: label,
-                      onChanged: (_) => setState(() {}),
-                    ),
-                    if (counted != null)
-                      InfoRow(
-                        label: s.difference,
-                        bold: true,
-                        value: MoneyText(counted - data.day.cashExpected,
-                            label: label),
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.assessment_outlined),
+                      label: Text(
+                        s.allReports,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    if (data.day.creditGiven > 0)
-                      InfoRow(
-                          label: s.creditGiven,
-                          value: MoneyText(data.day.creditGiven,
-                              label: label)),
-                    if (data.day.refundsTotal > 0)
-                      InfoRow(
-                          label: s.refunds,
-                          value: MoneyText(data.day.refundsTotal,
-                              label: label)),
-                    if (state.isOwner) ...[
-                      const Divider(),
-                      InfoRow(
-                          label: s.expenses,
-                          value:
-                              MoneyText(data.day.expenses, label: label)),
-                      InfoRow(
-                          label: s.netProfit,
-                          bold: true,
-                          value:
-                              MoneyText(data.day.netProfit, label: label)),
-                    ],
-                    if (data.cashMovements.isNotEmpty) ...[
-                      const Divider(),
-                      Text(s.cashMovement,
-                          style: Theme.of(context).textTheme.titleSmall),
-                    ],
-                    for (final movement in data.cashMovements)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        leading: Icon(movement.kind == 'out'
-                            ? Icons.arrow_upward
-                            : Icons.arrow_downward),
-                        title: Text(_cashKindLabel(state, movement.kind)),
-                        subtitle: Text(
-                          [
-                            fmtDateTime(movement.createdAt),
-                            if (movement.note.isNotEmpty) movement.note,
-                            if (movement.actor.isNotEmpty) movement.actor,
-                          ].join(' · '),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                      ),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const AllReportsScreen(),
                         ),
-                        trailing:
-                            moneyCap(MoneyText(movement.amount, label: label)),
                       ),
-                    if (state.isOwner) ...[
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.add),
-                        label: Text(s.addCashMovement,
-                            maxLines: 1, overflow: TextOverflow.ellipsis),
-                        style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(48)),
-                        onPressed: () => _addCashMovement(state),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              SectionCard(
-                title: s.rangeSummary,
-                icon: Icons.date_range_outlined,
-                trailing: IconButton(
-                  tooltip: s.customRange,
-                  icon: const Icon(Icons.calendar_month_outlined),
-                  onPressed: () async {
-                    final now = DateTime.now();
-                    final picked = await showDateRangePicker(
-                      context: context,
-                      firstDate: DateTime(now.year - 5),
-                      lastDate: DateTime(now.year + 1),
-                      initialDateRange: _range,
-                    );
-                    if (picked != null && mounted) {
-                      setState(() => _range = picked);
-                      _reload(state);
-                    }
-                  },
-                ),
-                child: Column(
-                  children: [
-                    InfoRow(
-                        label: s.date,
-                        value: Text(
-                            '${fmtDate(_range.start)} – ${fmtDate(_range.end)}')),
-                    InfoRow(
-                        label: s.total,
-                        bold: true,
-                        value:
-                            MoneyText(data.range.totalSales, label: label)),
-                    if (state.isOwner) ...[
-                      InfoRow(
-                          label: s.profit,
-                          value: MoneyText(data.range.profit, label: label)),
-                      InfoRow(
-                          label: s.expenses,
-                          value:
-                              MoneyText(data.range.expenses, label: label)),
-                      InfoRow(
-                          label: s.netProfit,
-                          bold: true,
-                          value:
-                              MoneyText(data.range.netProfit, label: label)),
-                    ],
-                    InfoRow(
-                        label: s.saleCount,
-                        value: Text(formatQty(data.range.saleCount))),
-                    const Divider(),
-                    _byMethod(state, data.range.byMethod),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.upload_file_outlined),
-                      label: Text(s.exportCsv,
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
-                      onPressed: () => _exportSales(state),
                     ),
-                  ],
-                ),
-              ),
-              SectionCard(
-                title: s.topProducts,
-                icon: Icons.emoji_events_outlined,
-                child: data.top.isEmpty
-                    ? Text(s.noData)
-                    : Column(
-                        children: [
-                          for (var i = 0;
-                              i <
-                                  (_showAllTop
-                                      ? data.top.length
-                                      : (data.top.length > 5
-                                          ? 5
-                                          : data.top.length));
-                              i++)
+                  ),
+                  if (state.isOwner)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.payments_outlined),
+                        label: Text(
+                          s.expenses,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                        ),
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const ExpensesScreen(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    // Three boxes at 320dp are ~90dp each: Burmese label
+                    // and MMK value both truncate. Stack full-width
+                    // below 400dp available, three-across above it.
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final boxes = [
+                          _summaryBox(
+                            s.todaySales,
+                            formatMmk(data.day.totalSales, label),
+                            Icons.trending_up_outlined,
+                          ),
+                          if (state.isOwner)
+                            _summaryBox(
+                              s.stockValue,
+                              formatMmk(data.stockValue, label),
+                              Icons.inventory_2_outlined,
+                            )
+                          else
+                            _summaryBox(
+                              s.rangeSummary,
+                              formatMmk(data.range.totalSales, label),
+                              Icons.date_range_outlined,
+                            ),
+                          _summaryBox(
+                            s.saleCount,
+                            formatQty(data.day.saleCount),
+                            Icons.receipt_long_outlined,
+                          ),
+                        ];
+                        if (constraints.maxWidth < 400) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              boxes[0],
+                              const SizedBox(height: 8),
+                              boxes[1],
+                              const SizedBox(height: 8),
+                              boxes[2],
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(child: boxes[0]),
+                            const SizedBox(width: 8),
+                            Expanded(child: boxes[1]),
+                            const SizedBox(width: 8),
+                            Expanded(child: boxes[2]),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                  SectionCard(
+                    title: s.dailyClose,
+                    icon: Icons.summarize_outlined,
+                    trailing: IconButton(
+                      tooltip: s.date,
+                      icon: const Icon(Icons.calendar_month_outlined),
+                      onPressed: () async {
+                        final now = DateTime.now();
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: _day,
+                          firstDate: DateTime(now.year - 5),
+                          lastDate: DateTime(now.year + 1),
+                        );
+                        if (picked != null && mounted) {
+                          setState(() => _day = picked);
+                          _reload(state);
+                        }
+                      },
+                    ),
+                    child: Column(
+                      children: [
+                        InfoRow(label: s.date, value: Text(fmtDate(_day))),
+                        InfoRow(
+                          label: s.todaySales,
+                          bold: true,
+                          value: MoneyText(data.day.totalSales, label: label),
+                        ),
+                        if (state.isOwner)
+                          InfoRow(
+                            label: s.profit,
+                            value: MoneyText(data.day.profit, label: label),
+                          ),
+                        InfoRow(
+                          label: s.saleCount,
+                          value: Text(formatQty(data.day.saleCount)),
+                        ),
+                        const Divider(),
+                        Text(
+                          s.byPaymentMethod,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                        _byMethod(state, data.day.byMethod),
+                        const Divider(),
+                        InfoRow(
+                          label: s.openingFloat,
+                          value: MoneyText(data.day.openingFloat, label: label),
+                        ),
+                        InfoRow(
+                          label: s.cashSales,
+                          value: MoneyText(data.day.cashSales, label: label),
+                        ),
+                        if (data.day.cashRefunds > 0)
+                          InfoRow(
+                            label: s.cashRefunds,
+                            value: MoneyText(
+                              -data.day.cashRefunds,
+                              label: label,
+                            ),
+                          ),
+                        if (data.day.cashExpenses > 0)
+                          InfoRow(
+                            label: s.cashExpenses,
+                            value: MoneyText(
+                              -data.day.cashExpenses,
+                              label: label,
+                            ),
+                          ),
+                        if (data.day.cashIn > 0)
+                          InfoRow(
+                            label: s.cashIn,
+                            value: MoneyText(data.day.cashIn, label: label),
+                          ),
+                        if (data.day.cashOut > 0)
+                          InfoRow(
+                            label: s.cashOut,
+                            value: MoneyText(-data.day.cashOut, label: label),
+                          ),
+                        InfoRow(
+                          label: s.cashExpected,
+                          bold: true,
+                          value: MoneyText(data.day.cashExpected, label: label),
+                        ),
+                        NumberField(
+                          controller: _counted,
+                          label: s.cashCounted,
+                          suffix: label,
+                          onChanged: (_) => setState(() {}),
+                        ),
+                        if (counted != null)
+                          InfoRow(
+                            label: s.difference,
+                            bold: true,
+                            value: MoneyText(
+                              counted - data.day.cashExpected,
+                              label: label,
+                            ),
+                          ),
+                        if (data.day.creditGiven > 0)
+                          InfoRow(
+                            label: s.creditGiven,
+                            value: MoneyText(
+                              data.day.creditGiven,
+                              label: label,
+                            ),
+                          ),
+                        if (data.day.refundsTotal > 0)
+                          InfoRow(
+                            label: s.refunds,
+                            value: MoneyText(
+                              data.day.refundsTotal,
+                              label: label,
+                            ),
+                          ),
+                        if (state.isOwner) ...[
+                          const Divider(),
+                          InfoRow(
+                            label: s.expenses,
+                            value: MoneyText(data.day.expenses, label: label),
+                          ),
+                          InfoRow(
+                            label: s.netProfit,
+                            bold: true,
+                            value: MoneyText(data.day.netProfit, label: label),
+                          ),
+                        ],
+                        if (data.cashMovements.isNotEmpty) ...[
+                          const Divider(),
+                          Text(
+                            s.cashMovement,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ],
+                        for (final movement in data.cashMovements)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            leading: Icon(
+                              movement.kind == 'out'
+                                  ? Icons.arrow_upward
+                                  : Icons.arrow_downward,
+                            ),
+                            title: Text(_cashKindLabel(state, movement.kind)),
+                            subtitle: Text(
+                              [
+                                fmtDateTime(movement.createdAt),
+                                if (movement.note.isNotEmpty) movement.note,
+                                if (movement.actor.isNotEmpty) movement.actor,
+                              ].join(' · '),
+                            ),
+                            trailing: moneyCap(
+                              MoneyText(movement.amount, label: label),
+                            ),
+                          ),
+                        if (state.isOwner) ...[
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.add),
+                            label: Text(
+                              s.addCashMovement,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                            onPressed: () => _addCashMovement(state),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  SectionCard(
+                    title: s.rangeSummary,
+                    icon: Icons.date_range_outlined,
+                    trailing: IconButton(
+                      tooltip: s.customRange,
+                      icon: const Icon(Icons.calendar_month_outlined),
+                      onPressed: () async {
+                        final now = DateTime.now();
+                        final picked = await showDateRangePicker(
+                          context: context,
+                          firstDate: DateTime(now.year - 5),
+                          lastDate: DateTime(now.year + 1),
+                          initialDateRange: _range,
+                        );
+                        if (picked != null && mounted) {
+                          setState(() => _range = picked);
+                          _reload(state);
+                        }
+                      },
+                    ),
+                    child: Column(
+                      children: [
+                        InfoRow(
+                          label: s.date,
+                          value: Text(
+                            '${fmtDate(_range.start)} – ${fmtDate(_range.end)}',
+                          ),
+                        ),
+                        InfoRow(
+                          label: s.total,
+                          bold: true,
+                          value: MoneyText(data.range.totalSales, label: label),
+                        ),
+                        if (state.isOwner) ...[
+                          InfoRow(
+                            label: s.profit,
+                            value: MoneyText(data.range.profit, label: label),
+                          ),
+                          InfoRow(
+                            label: s.expenses,
+                            value: MoneyText(data.range.expenses, label: label),
+                          ),
+                          InfoRow(
+                            label: s.netProfit,
+                            bold: true,
+                            value: MoneyText(
+                              data.range.netProfit,
+                              label: label,
+                            ),
+                          ),
+                        ],
+                        InfoRow(
+                          label: s.saleCount,
+                          value: Text(formatQty(data.range.saleCount)),
+                        ),
+                        const Divider(),
+                        _byMethod(state, data.range.byMethod),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.upload_file_outlined),
+                          label: Text(
+                            s.exportCsv,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onPressed: () => _exportSales(state),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SectionCard(
+                    title: s.topProducts,
+                    icon: Icons.emoji_events_outlined,
+                    child: data.top.isEmpty
+                        ? Text(s.noData)
+                        : Column(
+                            children: [
+                              for (
+                                var i = 0;
+                                i <
+                                    (_showAllTop
+                                        ? data.top.length
+                                        : (data.top.length > 5
+                                              ? 5
+                                              : data.top.length));
+                                i++
+                              )
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  dense: true,
+                                  leading: CircleAvatar(
+                                    radius: 14,
+                                    child: Text('${i + 1}'),
+                                  ),
+                                  title: Text(
+                                    data.top[i].name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  subtitle: Text(
+                                    formatQty(data.top[i].qtyBase),
+                                  ),
+                                  trailing: moneyCap(
+                                    MoneyText(
+                                      data.top[i].revenue,
+                                      label: label,
+                                    ),
+                                  ),
+                                ),
+                              if (data.top.length > 5)
+                                TextButton(
+                                  onPressed: () => setState(
+                                    () => _showAllTop = !_showAllTop,
+                                  ),
+                                  child: Text(
+                                    _showAllTop ? s.showLess : s.seeAll,
+                                  ),
+                                ),
+                            ],
+                          ),
+                  ),
+                  Builder(
+                    builder: (context) {
+                      final now = DateTime.now();
+                      final months = [
+                        for (final m in data.months)
+                          if (m.totalSales != 0 ||
+                              m.expenses != 0 ||
+                              m.saleCount != 0 ||
+                              (m.year == now.year && m.month == now.month))
+                            m,
+                      ];
+                      final hasData = months.any(
+                        (m) =>
+                            m.totalSales != 0 ||
+                            m.expenses != 0 ||
+                            m.saleCount != 0,
+                      );
+                      return SectionCard(
+                        title: '${s.monthlySummary} · ${_day.year}',
+                        icon: Icons.bar_chart_outlined,
+                        child: !hasData
+                            ? Text(s.noData)
+                            : Column(
+                                children: [
+                                  for (final m in months)
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 6,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          SizedBox(
+                                            width: 64,
+                                            child: Text(
+                                              '${m.year}-${m.month}',
+                                              maxLines: 1,
+                                            ),
+                                          ),
+                                          Expanded(
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              alignment: Alignment.centerRight,
+                                              child: Text(
+                                                formatMmk(m.totalSales, label),
+                                                maxLines: 1,
+                                              ),
+                                            ),
+                                          ),
+                                          if (state.isOwner)
+                                            Expanded(
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                alignment:
+                                                    Alignment.centerRight,
+                                                child: Text(
+                                                  formatMmk(m.netProfit, label),
+                                                  maxLines: 1,
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                      );
+                    },
+                  ),
+                  Card(
+                    margin: const EdgeInsets.symmetric(vertical: 8),
+                    child: ExpansionTile(
+                      leading: const Icon(Icons.badge_outlined),
+                      title: Text(s.staffSales),
+                      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      children: [
+                        if (data.staffSales.isEmpty)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(s.noData),
+                          )
+                        else
+                          for (final staff in data.staffSales)
                             ListTile(
                               contentPadding: EdgeInsets.zero,
                               dense: true,
-                              leading: CircleAvatar(
-                                  radius: 14, child: Text('${i + 1}')),
-                              title: Text(data.top[i].name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis),
-                              subtitle:
-                                  Text(formatQty(data.top[i].qtyBase)),
-                              trailing: moneyCap(MoneyText(
-                                  data.top[i].revenue,
-                                  label: label)),
+                              leading: const Icon(Icons.person_outline),
+                              title: Text(
+                                staff.actor.isEmpty ? s.staff : staff.actor,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text(
+                                '${s.saleCount}: ${formatQty(staff.saleCount)}'
+                                '${state.isOwner ? ' · ${s.profit}: ${formatMmk(staff.profit, label)}' : ''}',
+                              ),
+                              trailing: moneyCap(
+                                MoneyText(staff.totalSales, label: label),
+                              ),
                             ),
-                          if (data.top.length > 5)
+                      ],
+                    ),
+                  ),
+                  Card(
+                    margin: const EdgeInsets.symmetric(vertical: 8),
+                    child: ExpansionTile(
+                      leading: const Icon(Icons.hourglass_empty_outlined),
+                      title: Text(s.slowProducts),
+                      subtitle: data.slow.isEmpty
+                          ? null
+                          : Text('${data.slow.length}'),
+                      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      children: [
+                        if (data.slow.isEmpty)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(s.noData),
+                          )
+                        else ...[
+                          for (final product
+                              in (_showAllSlow ? data.slow : data.slow.take(5)))
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              dense: true,
+                              leading: const Icon(Icons.inventory_2_outlined),
+                              title: Text(
+                                product.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text(
+                                '${s.stockQty}: ${formatQty(product.stockBaseQty)} ${product.baseUnit}',
+                              ),
+                              trailing: moneyCap(
+                                MoneyText(product.retailPrice, label: label),
+                              ),
+                            ),
+                          if (data.slow.length > 5)
                             TextButton(
                               onPressed: () =>
-                                  setState(() => _showAllTop = !_showAllTop),
-                              child:
-                                  Text(_showAllTop ? s.showLess : s.seeAll),
+                                  setState(() => _showAllSlow = !_showAllSlow),
+                              child: Text(_showAllSlow ? s.showLess : s.seeAll),
                             ),
                         ],
-                      ),
-              ),
-              Builder(builder: (context) {
-                final now = DateTime.now();
-                final months = [
-                  for (final m in data.months)
-                    if (m.totalSales != 0 ||
-                        m.expenses != 0 ||
-                        m.saleCount != 0 ||
-                        (m.year == now.year && m.month == now.month))
-                      m,
-                ];
-                final hasData = months.any((m) =>
-                    m.totalSales != 0 || m.expenses != 0 || m.saleCount != 0);
-                return SectionCard(
-                  title: '${s.monthlySummary} · ${_day.year}',
-                  icon: Icons.bar_chart_outlined,
-                  child: !hasData
-                      ? Text(s.noData)
-                      : Column(
-                          children: [
-                            for (final m in months)
-                              Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 6),
-                                child: Row(
-                                  children: [
-                                    SizedBox(
-                                        width: 64,
-                                        child: Text('${m.year}-${m.month}',
-                                            maxLines: 1)),
-                                    Expanded(
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment: Alignment.centerRight,
-                                        child: Text(
-                                            formatMmk(m.totalSales, label),
-                                            maxLines: 1),
-                                      ),
-                                    ),
-                                    if (state.isOwner)
-                                      Expanded(
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          alignment: Alignment.centerRight,
-                                          child: Text(
-                                              formatMmk(m.netProfit, label),
-                                              maxLines: 1,
-                                              style: const TextStyle(
-                                                  fontWeight:
-                                                      FontWeight.bold)),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
-                );
-              }),
-              Card(
-                margin: const EdgeInsets.symmetric(vertical: 8),
-                child: ExpansionTile(
-                  leading: const Icon(Icons.badge_outlined),
-                  title: Text(s.staffSales),
-                  childrenPadding:
-                      const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  children: [
-                    if (data.staffSales.isEmpty)
-                      Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(s.noData))
-                    else
-                      for (final staff in data.staffSales)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                          leading: const Icon(Icons.person_outline),
-                          title: Text(
-                              staff.actor.isEmpty ? s.staff : staff.actor,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis),
-                          subtitle: Text(
-                              '${s.saleCount}: ${formatQty(staff.saleCount)}'
-                              '${state.isOwner ? ' · ${s.profit}: ${formatMmk(staff.profit, label)}' : ''}'),
-                          trailing: moneyCap(
-                              MoneyText(staff.totalSales, label: label)),
-                        ),
-                  ],
-                ),
-              ),
-              Card(
-                margin: const EdgeInsets.symmetric(vertical: 8),
-                child: ExpansionTile(
-                  leading: const Icon(Icons.hourglass_empty_outlined),
-                  title: Text(s.slowProducts),
-                  subtitle: data.slow.isEmpty
-                      ? null
-                      : Text('${data.slow.length}'),
-                  childrenPadding:
-                      const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  children: [
-                    if (data.slow.isEmpty)
-                      Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(s.noData))
-                    else ...[
-                      for (final product in (_showAllSlow
-                          ? data.slow
-                          : data.slow.take(5)))
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                          leading:
-                              const Icon(Icons.inventory_2_outlined),
-                          title: Text(product.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis),
-                          subtitle: Text(
-                              '${s.stockQty}: ${formatQty(product.stockBaseQty)} ${product.baseUnit}'),
-                          trailing: moneyCap(MoneyText(
-                              product.retailPrice,
-                              label: label)),
-                        ),
-                      if (data.slow.length > 5)
-                        TextButton(
-                          onPressed: () =>
-                              setState(() => _showAllSlow = !_showAllSlow),
-                          child: Text(_showAllSlow ? s.showLess : s.seeAll),
-                        ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

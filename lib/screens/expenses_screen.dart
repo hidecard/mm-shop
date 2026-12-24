@@ -9,18 +9,19 @@ import '../widgets/common.dart';
 /// (the default 40dp inset leaves only ~192dp of content there).
 EdgeInsets _dialogInset(BuildContext context) =>
     MediaQuery.sizeOf(context).width < 400
-        ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
-        : const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
+    ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
+    : const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
 
 /// Caps a trailing amount so a long MMK value can never push the
 /// title out of the row; it scales down instead of overflowing.
 Widget _moneyCap(Widget child, [double maxWidth = 140]) => ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth),
-      child: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerRight,
-          child: child),
-    );
+  constraints: BoxConstraints(maxWidth: maxWidth),
+  child: FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerRight,
+    child: child,
+  ),
+);
 
 /// Quick-pick expense categories (free text is also allowed).
 const _quickCategories = <String>[
@@ -99,9 +100,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     children: [
                       for (final name in _quickCategories)
                         ChoiceChip(
-                          label: Text(name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis),
+                          label: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                           selected: category.text.trim() == name,
                           onSelected: (_) =>
                               setLocal(() => category.text = name),
@@ -124,8 +127,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     suffix: state.settings.currencyLabel,
                   ),
                   const SizedBox(height: 12),
-                  Text(s.paymentMethod,
-                      style: Theme.of(ctx).textTheme.titleSmall),
+                  Text(
+                    s.paymentMethod,
+                    style: Theme.of(ctx).textTheme.titleSmall,
+                  ),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
@@ -133,9 +138,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     children: [
                       for (final m in methods)
                         ChoiceChip(
-                          label: Text(m.label(s.en),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis),
+                          label: Text(
+                            m.label(s.en),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                           selected: method == m,
                           onSelected: (_) => setLocal(() => method = m),
                         ),
@@ -152,11 +159,13 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(s.cancel)),
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(s.cancel),
+            ),
             FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(s.save)),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(s.save),
+            ),
           ],
         ),
       ),
@@ -211,18 +220,18 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     final state = AppScope.of(context);
     final s = state.s;
     final label = state.settings.currencyLabel;
+    if (!state.isOwner) return OwnerOnlyPage(title: s.expenses, s: s);
     if (_future == null || _seenRevision != state.revision) {
       _seenRevision = state.revision;
       _future = _load(state);
     }
     return Scaffold(
       appBar: AppBar(
-          title: Text(s.expenses,
-              maxLines: 1, overflow: TextOverflow.ellipsis)),
+        title: Text(s.expenses, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.add),
-        label: Text(s.addExpense,
-            maxLines: 1, overflow: TextOverflow.ellipsis),
+        label: Text(s.addExpense, maxLines: 1, overflow: TextOverflow.ellipsis),
         onPressed: () => _addExpense(state),
       ),
       body: FutureBuilder<_ExpensesData>(
@@ -233,7 +242,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           }
           if (snap.hasError) {
             return ErrorRetry(
-                s: s, error: snap.error!, onRetry: () => _reload(state));
+              s: s,
+              error: snap.error!,
+              onRetry: () => _reload(state),
+            );
           }
           final data = snap.data!;
           final categories = data.byCategory.entries.toList()
@@ -243,161 +255,199 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 900),
               child: RefreshIndicator(
-            onRefresh: () async => _reload(state),
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                SectionCard(
-                  title: s.dateRange,
-                  icon: Icons.filter_alt_outlined,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      DropdownButtonFormField<String?>(
-                        isExpanded: true,
-                        initialValue: _category,
-                        decoration: InputDecoration(labelText: s.expenseCategory),
-                        items: [
-                          DropdownMenuItem<String?>(
-                              value: null, child: Text(s.allCategoriesFilter)),
-                          for (final c in _allCategories)
-                            DropdownMenuItem<String?>(
-                                value: c,
-                                child: Text(c, maxLines: 1,
-                                    overflow: TextOverflow.ellipsis)),
-                        ],
-                        onChanged: (v) {
-                          _category = v;
-                          _reload(state);
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      Wrap(spacing: 8, runSpacing: 8, children: [
-                        OutlinedButton.icon(
-                          icon: const Icon(Icons.calendar_month_outlined),
-                          label: Text(_from == null ? s.startDate : fmtDate(_from!)),
-                          onPressed: () async {
-                            final picked = await showDatePicker(
-                                context: context,
-                                initialDate: _from ?? DateTime.now(),
-                                firstDate: DateTime(2020),
-                                lastDate: DateTime(2100));
-                            if (picked != null) { _from = picked; _reload(state); }
-                          },
-                        ),
-                        OutlinedButton.icon(
-                          icon: const Icon(Icons.calendar_month_outlined),
-                          label: Text(_to == null ? s.endDate : fmtDate(_to!)),
-                          onPressed: () async {
-                            final picked = await showDatePicker(
-                                context: context,
-                                initialDate: _to ?? DateTime.now(),
-                                firstDate: DateTime(2020),
-                                lastDate: DateTime(2100));
-                            if (picked != null) { _to = picked; _reload(state); }
-                          },
-                        ),
-                        if (_category != null || _from != null || _to != null)
-                          TextButton(
-                            onPressed: () {
-                              _category = null; _from = null; _to = null;
+                onRefresh: () async => _reload(state),
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    SectionCard(
+                      title: s.dateRange,
+                      icon: Icons.filter_alt_outlined,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          DropdownButtonFormField<String?>(
+                            isExpanded: true,
+                            initialValue: _category,
+                            decoration: InputDecoration(
+                              labelText: s.expenseCategory,
+                            ),
+                            items: [
+                              DropdownMenuItem<String?>(
+                                value: null,
+                                child: Text(s.allCategoriesFilter),
+                              ),
+                              for (final c in _allCategories)
+                                DropdownMenuItem<String?>(
+                                  value: c,
+                                  child: Text(
+                                    c,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                            onChanged: (v) {
+                              _category = v;
                               _reload(state);
                             },
-                            child: Text(s.all),
                           ),
-                      ]),
-                    ],
-                  ),
-                ),
-                SectionCard(
-                  title: s.monthExpenses,
-                  icon: Icons.payments_outlined,
-                  child: Column(
-                    children: [
-                      InfoRow(
-                        label: s.total,
-                        bold: true,
-                        value:
-                            _moneyCap(MoneyText(data.monthTotal, label: label)),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              OutlinedButton.icon(
+                                icon: const Icon(Icons.calendar_month_outlined),
+                                label: Text(
+                                  _from == null ? s.startDate : fmtDate(_from!),
+                                ),
+                                onPressed: () async {
+                                  final picked = await showDatePicker(
+                                    context: context,
+                                    initialDate: _from ?? DateTime.now(),
+                                    firstDate: DateTime(2020),
+                                    lastDate: DateTime(2100),
+                                  );
+                                  if (picked != null) {
+                                    _from = picked;
+                                    _reload(state);
+                                  }
+                                },
+                              ),
+                              OutlinedButton.icon(
+                                icon: const Icon(Icons.calendar_month_outlined),
+                                label: Text(
+                                  _to == null ? s.endDate : fmtDate(_to!),
+                                ),
+                                onPressed: () async {
+                                  final picked = await showDatePicker(
+                                    context: context,
+                                    initialDate: _to ?? DateTime.now(),
+                                    firstDate: DateTime(2020),
+                                    lastDate: DateTime(2100),
+                                  );
+                                  if (picked != null) {
+                                    _to = picked;
+                                    _reload(state);
+                                  }
+                                },
+                              ),
+                              if (_category != null ||
+                                  _from != null ||
+                                  _to != null)
+                                TextButton(
+                                  onPressed: () {
+                                    _category = null;
+                                    _from = null;
+                                    _to = null;
+                                    _reload(state);
+                                  },
+                                  child: Text(s.all),
+                                ),
+                            ],
+                          ),
+                        ],
                       ),
-                      if (categories.isNotEmpty) ...[
-                        const Divider(),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(s.byCategory,
-                              style:
-                                  Theme.of(context).textTheme.titleSmall),
-                        ),
-                        for (final entry in categories)
+                    ),
+                    SectionCard(
+                      title: s.monthExpenses,
+                      icon: Icons.payments_outlined,
+                      child: Column(
+                        children: [
                           InfoRow(
-                            label: entry.key,
+                            label: s.total,
+                            bold: true,
                             value: _moneyCap(
-                                MoneyText(entry.value, label: label)),
+                              MoneyText(data.monthTotal, label: label),
+                            ),
                           ),
-                      ],
-                    ],
-                  ),
-                ),
-                SectionCard(
-                  title: s.expenses,
-                  icon: Icons.receipt_long_outlined,
-                  child: data.expenses.isEmpty
-                      ? Text(s.noData)
-                      : Column(
-                          children: [
-                            for (final e in data.expenses)
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading:
-                                    const Icon(Icons.payments_outlined),
-                                title: Row(
-                                  children: [
-                                    Flexible(
-                                        child: Text(e.category,
-                                            maxLines: 1,
-                                            overflow:
-                                                TextOverflow.ellipsis)),
-                                    if (e.isSample) ...[
-                                      const SizedBox(width: 8),
-                                      SampleBadge(s.sample),
-                                    ],
-                                  ],
-                                ),
-                                subtitle: Text(
-                                  [
-                                    fmtDateTime(e.createdAt),
-                                    e.paymentMethod.label(s.en),
-                                    if (e.note.isNotEmpty) e.note,
-                                    if (e.actor.isNotEmpty) e.actor,
-                                  ].join(' · '),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    _moneyCap(
-                                        MoneyText(e.amount, label: label),
-                                        110),
-                                    if (state.isOwner)
-                                      IconButton(
-                                        tooltip: s.delete,
-                                        icon:
-                                            const Icon(Icons.delete_outline),
-                                        constraints: const BoxConstraints(
-                                            minWidth: 48, minHeight: 48),
-                                        onPressed: () =>
-                                            _deleteExpense(state, e),
-                                      ),
-                                  ],
+                          if (categories.isNotEmpty) ...[
+                            const Divider(),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                s.byCategory,
+                                style: Theme.of(context).textTheme.titleSmall,
+                              ),
+                            ),
+                            for (final entry in categories)
+                              InfoRow(
+                                label: entry.key,
+                                value: _moneyCap(
+                                  MoneyText(entry.value, label: label),
                                 ),
                               ),
                           ],
-                        ),
+                        ],
+                      ),
+                    ),
+                    SectionCard(
+                      title: s.expenses,
+                      icon: Icons.receipt_long_outlined,
+                      child: data.expenses.isEmpty
+                          ? Text(s.noData)
+                          : Column(
+                              children: [
+                                for (final e in data.expenses)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(
+                                      Icons.payments_outlined,
+                                    ),
+                                    title: Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            e.category,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        if (e.isSample) ...[
+                                          const SizedBox(width: 8),
+                                          SampleBadge(s.sample),
+                                        ],
+                                      ],
+                                    ),
+                                    subtitle: Text(
+                                      [
+                                        fmtDateTime(e.createdAt),
+                                        e.paymentMethod.label(s.en),
+                                        if (e.note.isNotEmpty) e.note,
+                                        if (e.actor.isNotEmpty) e.actor,
+                                      ].join(' · '),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        _moneyCap(
+                                          MoneyText(e.amount, label: label),
+                                          110,
+                                        ),
+                                        if (state.isOwner)
+                                          IconButton(
+                                            tooltip: s.delete,
+                                            icon: const Icon(
+                                              Icons.delete_outline,
+                                            ),
+                                            constraints: const BoxConstraints(
+                                              minWidth: 48,
+                                              minHeight: 48,
+                                            ),
+                                            onPressed: () =>
+                                                _deleteExpense(state, e),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                    ),
+                    const SizedBox(height: 72),
+                  ],
                 ),
-                const SizedBox(height: 72),
-              ],
-            ),
               ),
             ),
           );
