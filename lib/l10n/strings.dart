@@ -290,6 +290,35 @@ class Strings {
   String get printFailed =>
       _t('ပုံနှိပ်၍ မရပါ။ ပုံနှိပ်စက် စစ်ပါ။', 'Printing failed. Check the printer.');
   String get printDone => _t('ပုံနှိပ်ပြီးပါပြီ', 'Printed');
+  String get printer => _t('ပုံနှိပ်စက်', 'Printer');
+  String get bluetoothPrinter =>
+      _t('Bluetooth ပုံနှိပ်စက်', 'Bluetooth printer');
+  String get btAndroidOnly => _t('Bluetooth ပုံနှိပ်စက်သည် Android တွင်သာ ရသည်',
+      'Bluetooth printer is available on Android only');
+  String get btScan => _t('Bluetooth စက်များ ရှာပါ', 'Find Bluetooth devices');
+  String get btPairedHint => _t(
+      'ပုံနှိပ်စက်ကို ဖုန်း Bluetooth setting တွင် အရင် pair လုပ်ထားပါ',
+      'Pair the printer in phone Bluetooth settings first');
+  String get btNoneFound => _t('Pair လုပ်ထားသော စက် မတွေ့ပါ',
+      'No paired devices found');
+  String get btConnected => _t('ချိတ်ဆက်ပြီး', 'Connected');
+  String get btDisconnected => _t('မချိတ်ဆက်ရသေး', 'Not connected');
+  String get btConnect => _t('ချိတ်ဆက်ပါ', 'Connect');
+  String get btDisconnect => _t('ဖြုတ်ပါ', 'Disconnect');
+  String get btOff => _t('Bluetooth ပိတ်ထားသည်။ ဖွင့်ပေးပါ။',
+      'Bluetooth is off. Please turn it on.');
+  String get btPermission => _t(
+      'Bluetooth ခွင့်ပြုချက် လိုသည်။ ခွင့်ပြုပေးပါ။',
+      'Bluetooth permission is needed. Please allow it.');
+  String get btFailed => _t(
+      'Bluetooth ပုံနှိပ်စက် ချိတ်မရပါ။ စက်ဖွင့်ထားပြီး pair လုပ်ထားတာ စစ်ပါ။',
+      'Could not connect to Bluetooth printer. Check it is on and paired.');
+  String get last7Days => _t('နောက်ဆုံး ၇ ရက် အရောင်း', 'Last 7 days sales');
+  String get newSale => _t('အရောင်း အသစ်', 'New sale');
+  String get outOfStock => _t('ကုန်ပြီ', 'Out of stock');
+  String get inStock => _t('ရှိသည်', 'In stock');
+  String get seeAll => _t('အားလုံး ကြည့်ပါ', 'See all');
+  String get showLess => _t('နည်းနည်း ပြပါ', 'Show less');
   // --- Cash drawer ---
   String get openingFloat => _t('အဖွင့် ငွေသား', 'Opening float');
   String get cashIn => _t('ငွေသား အဝင်', 'Cash in');
