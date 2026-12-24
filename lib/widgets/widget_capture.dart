@@ -28,9 +28,7 @@ Future<Uint8List?> captureWidgetPng(
       left: -width - 100,
       top: 0,
       child: MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.noScaling,
-        ),
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
         child: Directionality(
           textDirection: TextDirection.ltr,
           child: Material(
@@ -52,7 +50,7 @@ Future<Uint8List?> captureWidgetPng(
     final boundary =
         key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
     if (boundary == null || boundary.debugNeedsPaint) return null;
-    final image = await boundary.toImage(pixelRatio: 1);
+    final image = await boundary.toImage(pixelRatio: 2);
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     return data?.buffer.asUint8List();
@@ -81,46 +79,57 @@ class ReceiptPaper extends StatelessWidget {
     String money(int amount) => formatMmk(amount, settings.currencyLabel);
 
     final scale = settings.printFontScale / 100;
-    final lineH = 1.35 * settings.printLineSpacing / 100;
-    final base = TextStyle(color: Colors.black, fontSize: 25 * scale, height: lineH);
-    final bold = TextStyle(color: Colors.black, fontSize: 25 * scale,
-        height: lineH, fontWeight: FontWeight.bold);
+    // No forced line height: bundled Noto Sans Myanmar metrics are
+    // ~2.18em tall, so height:1.35 clipped stacked glyphs.
+    // printLineSpacing adds padding between rows instead.
+    final rowPad = 2.0 * settings.printLineSpacing / 100;
+    const font = 'NotoSansMyanmar';
+    final base = TextStyle(
+      color: Colors.black,
+      fontSize: 25 * scale,
+      fontFamily: font,
+    );
+    final bold = TextStyle(
+      color: Colors.black,
+      fontSize: 25 * scale,
+      fontFamily: font,
+      fontWeight: FontWeight.bold,
+    );
 
     Widget row(String left, String right, {bool strong = false}) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: Text(left, style: strong ? bold : base)),
-              const SizedBox(width: 16),
-              Text(right, style: strong ? bold : base),
-            ],
-          ),
-        );
+      padding: EdgeInsets.symmetric(vertical: rowPad),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: Text(left, style: strong ? bold : base)),
+          const SizedBox(width: 16),
+          Text(right, style: strong ? bold : base),
+        ],
+      ),
+    );
 
-    Widget centered(String text, double size, {bool strong = false}) =>
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Text(
-            text,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.black,
-              fontSize: size * scale,
-              height: lineH,
-              fontWeight: strong ? FontWeight.bold : FontWeight.normal,
-            ),
-          ),
-        );
+    Widget centered(String text, double size, {bool strong = false}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: Colors.black,
+          fontSize: size * scale,
+          fontFamily: font,
+          fontWeight: strong ? FontWeight.bold : FontWeight.normal,
+        ),
+      ),
+    );
 
     final creditLeft = detail.payments.isNotEmpty
         ? detail.payments
-            .where((p) => p.method == PaymentMethod.credit)
-            .fold(0, (sum, p) => sum + p.amount)
+              .where((p) => p.method == PaymentMethod.credit)
+              .fold(0, (sum, p) => sum + p.amount)
         : (sale.paymentMethod == PaymentMethod.credit &&
-                sale.paidAmount < sale.total
-            ? sale.total - sale.paidAmount
-            : 0);
+                  sale.paidAmount < sale.total
+              ? sale.total - sale.paidAmount
+              : 0);
 
     String two(int v) => v.toString().padLeft(2, '0');
     final d = sale.createdAt;
@@ -129,7 +138,12 @@ class ReceiptPaper extends StatelessWidget {
 
     return Container(
       color: Colors.white,
-      padding: EdgeInsets.fromLTRB(24, 28, 24, 36 + settings.printPaperSpacing * 24.0),
+      padding: EdgeInsets.fromLTRB(
+        24,
+        28,
+        24,
+        36 + settings.printPaperSpacing * 24.0,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -150,21 +164,24 @@ class ReceiptPaper extends StatelessWidget {
             for (final payment in detail.payments)
               row(payment.method.label(en), money(payment.amount))
           else
-            row(en ? 'Payment' : 'ငွေပေးချေမှု',
-                sale.paymentMethod.label(en)),
+            row(en ? 'Payment' : 'ငွေပေးချေမှု', sale.paymentMethod.label(en)),
           if (sale.actor.isNotEmpty)
             row(en ? 'Cashier' : 'အရောင်းဝန်ထမ်း', sale.actor),
           const Divider(color: Colors.black54, thickness: 2, height: 28),
           for (final item in detail.items) ...[
             Text('${item.productName} (${item.unitName})', style: base),
-            row('  ${formatQty(item.qty)} x ${money(item.unitPrice)}',
-                money(item.lineTotal)),
+            row(
+              '  ${formatQty(item.qty)} x ${money(item.unitPrice)}',
+              money(item.lineTotal),
+            ),
           ],
           const Divider(color: Colors.black54, thickness: 2, height: 28),
           row(en ? 'Subtotal' : 'စုစုပေါင်း', money(sale.subtotal)),
           if (sale.discountAmount > 0)
-            row(en ? 'Discount' : 'လျှော့ဈေး',
-                '-${money(sale.discountAmount)}'),
+            row(
+              en ? 'Discount' : 'လျှော့ဈေး',
+              '-${money(sale.discountAmount)}',
+            ),
           if (sale.taxAmount > 0)
             row(en ? 'Tax' : 'အခွန်', money(sale.taxAmount)),
           if (sale.serviceFeeAmount > 0)
@@ -174,14 +191,21 @@ class ReceiptPaper extends StatelessWidget {
           if (sale.changeAmount > 0)
             row(en ? 'Change' : 'ပြန်အမ်းငွေ', money(sale.changeAmount)),
           if (creditLeft > 0)
-            row(en ? 'Credit left' : 'အကြွေး ကျန်', money(creditLeft),
-                strong: true),
+            row(
+              en ? 'Credit left' : 'အကြွေး ကျန်',
+              money(creditLeft),
+              strong: true,
+            ),
           if (sale.pointsEarned > 0)
-            row(en ? 'Points earned' : 'ရရှိအမှတ်',
-                '+${formatQty(sale.pointsEarned)}'),
+            row(
+              en ? 'Points earned' : 'ရရှိအမှတ်',
+              '+${formatQty(sale.pointsEarned)}',
+            ),
           if (sale.pointsRedeemed > 0)
-            row(en ? 'Points used' : 'သုံးအမှတ်',
-                '-${formatQty(sale.pointsRedeemed)}'),
+            row(
+              en ? 'Points used' : 'သုံးအမှတ်',
+              '-${formatQty(sale.pointsRedeemed)}',
+            ),
           if (sale.note.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text(sale.note, style: base),
@@ -200,9 +224,8 @@ Future<Uint8List?> captureReceiptPng(
   BuildContext context, {
   required SaleDetail detail,
   required ShopSettings settings,
-}) =>
-    captureWidgetPng(
-      context,
-      ReceiptPaper(detail: detail, settings: settings),
-      width: settings.printPaperMm == 58 ? 384 : ReceiptPaper.widthPx,
-    );
+}) => captureWidgetPng(
+  context,
+  ReceiptPaper(detail: detail, settings: settings),
+  width: settings.printPaperMm == 58 ? 384 : ReceiptPaper.widthPx,
+);

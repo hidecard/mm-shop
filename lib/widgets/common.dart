@@ -14,8 +14,8 @@ extension ResponsiveContext on BuildContext {
   ScreenSize get screenSize => screenWidth < 600
       ? ScreenSize.compact
       : screenWidth < 1024
-          ? ScreenSize.medium
-          : ScreenSize.expanded;
+      ? ScreenSize.medium
+      : ScreenSize.expanded;
   bool get isCompact => screenSize == ScreenSize.compact;
 
   /// Text scale clamped to the range fixed-height layouts are tuned
@@ -31,18 +31,19 @@ extension ResponsiveContext on BuildContext {
 /// 320dp (the default 40dp inset leaves only ~192dp of content).
 EdgeInsets dialogInset(BuildContext context) =>
     MediaQuery.sizeOf(context).width < 400
-        ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
-        : const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
+    ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
+    : const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
 
 /// Caps a trailing amount so a long MMK value can never push the
 /// title out of its row; it scales down instead of overflowing.
 Widget moneyCap(Widget child, [double maxWidth = 160]) => ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth),
-      child: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerRight,
-          child: child),
-    );
+  constraints: BoxConstraints(maxWidth: maxWidth),
+  child: FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerRight,
+    child: child,
+  ),
+);
 
 /// Money in integer MMK, formatted through [formatMmk].
 class MoneyText extends StatelessWidget {
@@ -54,8 +55,12 @@ class MoneyText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = label == null ? formatMmk(amount) : formatMmk(amount, label!);
-    return Text(text,
-        style: style, maxLines: 1, overflow: TextOverflow.ellipsis);
+    return Text(
+      text,
+      style: style,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
   }
 }
 
@@ -88,8 +93,10 @@ class SectionCard extends StatelessWidget {
                   const SizedBox(width: 8),
                 ],
                 Expanded(
-                  child: Text(title,
-                      style: Theme.of(context).textTheme.titleMedium),
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                 ),
                 if (trailing != null) Flexible(child: trailing!),
               ],
@@ -149,8 +156,12 @@ class ErrorRetry extends StatelessWidget {
   final Strings s;
   final Object error;
   final VoidCallback onRetry;
-  const ErrorRetry(
-      {super.key, required this.s, required this.error, required this.onRetry});
+  const ErrorRetry({
+    super.key,
+    required this.s,
+    required this.error,
+    required this.onRetry,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -181,14 +192,18 @@ Future<bool> confirmDialog(
           ? null
           : ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
-              child: Text(message)),
+              child: Text(message),
+            ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(ctx, false), child: Text(s.cancel)),
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text(s.cancel),
+        ),
         FilledButton(
           style: destructive
               ? FilledButton.styleFrom(
-                  backgroundColor: Theme.of(ctx).colorScheme.error)
+                  backgroundColor: Theme.of(ctx).colorScheme.error,
+                )
               : null,
           onPressed: () => Navigator.pop(ctx, true),
           child: Text(confirmLabel ?? s.confirm),
@@ -227,7 +242,8 @@ Future<String?> promptText(
           inputFormatters: numeric
               ? [
                   FilteringTextInputFormatter.allow(
-                      RegExp(signed ? r'^-?\d*\.?\d*$' : r'^\d*\.?\d*$'))
+                    RegExp(signed ? r'^-?\d*\.?\d*$' : r'^\d*\.?\d*$'),
+                  ),
                 ]
               : null,
           decoration: InputDecoration(labelText: label ?? title),
@@ -235,11 +251,11 @@ Future<String?> promptText(
         ),
       ),
       actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(ctx), child: Text(s.cancel)),
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.cancel)),
         FilledButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: Text(s.confirm)),
+          onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+          child: Text(s.confirm),
+        ),
       ],
     ),
   );
@@ -266,11 +282,14 @@ class NumberField extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextField(
       controller: controller,
-      keyboardType:
-          TextInputType.numberWithOptions(signed: signed, decimal: decimal),
+      keyboardType: TextInputType.numberWithOptions(
+        signed: signed,
+        decimal: decimal,
+      ),
       inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(
-            signed ? r'^-?\d*\.?\d*$' : r'^\d*\.?\d*$'))
+        FilteringTextInputFormatter.allow(
+          RegExp(signed ? r'^-?\d*\.?\d*$' : r'^\d*\.?\d*$'),
+        ),
       ],
       decoration: InputDecoration(labelText: label, suffixText: suffix),
       onChanged: onChanged,
@@ -282,8 +301,12 @@ class QtyStepper extends StatelessWidget {
   final int value;
   final ValueChanged<int> onChanged;
   final int min;
-  const QtyStepper(
-      {super.key, required this.value, required this.onChanged, this.min = 1});
+  const QtyStepper({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.min = 1,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -310,9 +333,11 @@ class QtyStepper extends StatelessWidget {
           },
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
-            child: Text(formatQty(value),
-                maxLines: 1,
-                style: Theme.of(context).textTheme.titleMedium),
+            child: Text(
+              formatQty(value),
+              maxLines: 1,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
           ),
         ),
         IconButton(
@@ -327,8 +352,7 @@ class QtyStepper extends StatelessWidget {
 }
 
 void showSnack(BuildContext context, String message) {
-  ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(message)));
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
 }
 
 String fmtDate(DateTime d) =>
@@ -351,11 +375,12 @@ class SampleBadge extends StatelessWidget {
         color: scheme.secondaryContainer,
         borderRadius: BorderRadius.circular(24),
       ),
-      child: Text(label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-              fontSize: 11, color: scheme.onSecondaryContainer)),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 11, color: scheme.onSecondaryContainer),
+      ),
     );
   }
 }
@@ -365,16 +390,19 @@ class InfoRow extends StatelessWidget {
   final String label;
   final Widget value;
   final bool bold;
-  const InfoRow(
-      {super.key, required this.label, required this.value, this.bold = false});
+  const InfoRow({
+    super.key,
+    required this.label,
+    required this.value,
+    this.bold = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final style = bold
-        ? Theme.of(context)
-            .textTheme
-            .titleMedium
-            ?.copyWith(fontWeight: FontWeight.bold)
+        ? Theme.of(
+            context,
+          ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)
         : Theme.of(context).textTheme.bodyLarge;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -388,13 +416,54 @@ class InfoRow extends StatelessWidget {
             const SizedBox(width: 12),
             ConstrainedBox(
               constraints: BoxConstraints(
-                  maxWidth: constraints.maxWidth.isFinite
-                      ? constraints.maxWidth * 0.55
-                      : double.infinity),
+                maxWidth: constraints.maxWidth.isFinite
+                    ? constraints.maxWidth * 0.55
+                    : double.infinity,
+              ),
               child: DefaultTextStyle(
-                  style: style ?? const TextStyle(), child: value),
+                style: style ?? const TextStyle(),
+                child: value,
+              ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Full page shown when a cashier reaches an owner-only route
+/// (defence in depth: nav also hides these destinations).
+class OwnerOnlyPage extends StatelessWidget {
+  final String title;
+  final Strings s;
+  const OwnerOnlyPage({super.key, required this.title, required this.s});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.lock_outline,
+                size: 56,
+                color: Theme.of(context).colorScheme.outline,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                s.ownerOnly,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ],
+          ),
         ),
       ),
     );
