@@ -7,6 +7,11 @@ on:
         description: "Release version tag (e.g. v1.0.0)"
         required: true
         default: "v1.0.0"
+      include_macos:
+        description: "Include macOS build (uncheck if macOS runners unavailable)"
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -55,6 +60,7 @@ jobs:
 
   build-macos:
     name: Build macOS
+    if: ${{ inputs.include_macos }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -74,6 +80,7 @@ jobs:
   release:
     name: Publish release
     needs: [build-android, build-windows, build-macos]
+    if: ${{ always() && needs.build-android.result == 'success' && needs.build-windows.result == 'success' && (needs.build-macos.result == 'success' || needs.build-macos.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -83,6 +90,7 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
+          INCLUDE_MACOS: ${{ inputs.include_macos }}
         run: |
           cat > notes.md <<'EOF'
           ## Mm Shop ${{ inputs.version }}
@@ -104,6 +112,10 @@ jobs:
           - Payment methods (KBZPay/WavePay/CBPay/cash/credit) are recorded only; no payment gateway.
           - Builds are unsigned/debug-signed; allow installation from unknown sources on Android.
           EOF
+          if [ "$INCLUDE_MACOS" != "true" ]; then
+            echo "" >> notes.md
+            echo "- macOS build will be added later (runner unavailable at publish time). Android + Windows included." >> notes.md
+          fi
           gh release create "${{ inputs.version }}" dist/* \
             --repo "${{ github.repository }}" \
             --title "Mm Shop ${{ inputs.version }}" \
