@@ -466,6 +466,8 @@ class ShopRepository {
       language: map['language'] ?? defaults.language,
       licenceKey: map['licence_key'] ?? '',
       printerIp: map['printer_ip'] ?? '',
+      btPrinterMac: map['bt_printer_mac'] ?? '',
+      btPrinterName: map['bt_printer_name'] ?? '',
       lastBackupAt:
           (lastBackup == null || lastBackup.isEmpty) ? null : lastBackup,
       sampleSeeded: map['sample_seeded'] == '1',
@@ -484,6 +486,8 @@ class ShopRepository {
       'language': s.language,
       'licence_key': s.licenceKey,
       'printer_ip': s.printerIp,
+      'bt_printer_mac': s.btPrinterMac,
+      'bt_printer_name': s.btPrinterName,
       'last_backup_at': s.lastBackupAt ?? '',
       'sample_seeded': s.sampleSeeded ? '1' : '0',
     };
@@ -1735,6 +1739,30 @@ class ShopRepository {
       supplierOwed: _sumInt(supplier, 'v'),
       stockValue: await stockValue(),
     );
+  }
+
+  /// Completed-sales totals for the last 7 days, oldest first,
+  /// integer MMK. Index 6 is today.
+  Future<List<int>> last7DaysSales() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final start = today.subtract(const Duration(days: 6));
+    final rows = await db.rawQuery(
+      "SELECT date(created_at) AS d, COALESCE(SUM(total), 0) AS v "
+      "FROM sales WHERE status = 'completed' "
+      'AND created_at >= ? AND created_at < ? GROUP BY d',
+      [
+        start.toIso8601String(),
+        today.add(const Duration(days: 1)).toIso8601String(),
+      ],
+    );
+    final byDay = <String, int>{
+      for (final r in rows) r['d'].toString(): _sumInt([r], 'v'),
+    };
+    return [
+      for (var i = 0; i < 7; i++)
+        byDay[_dateOnly(start.add(Duration(days: i)))] ?? 0,
+    ];
   }
 
   /// Daily close for [day] (time of day is ignored).
