@@ -36,9 +36,7 @@ class _SearchField extends StatelessWidget {
           prefixIcon: const Icon(Icons.search),
           hintText: s.searchHint,
           isDense: true,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
         ),
       ),
     );
@@ -66,7 +64,9 @@ class _AccentCard extends StatelessWidget {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 14, vertical: 12),
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                   child: child,
                 ),
               ),
@@ -111,15 +111,22 @@ Widget _footerPair(BuildContext context, String label, Widget value) {
     children: [
       ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 190),
-        child: Text(label,
-            style: style, maxLines: 2, overflow: TextOverflow.ellipsis),
+        child: Text(
+          label,
+          style: style,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
       const SizedBox(width: 8),
-      moneyCap(DefaultTextStyle(
-        style: style?.copyWith(fontWeight: FontWeight.bold) ??
-            const TextStyle(fontWeight: FontWeight.bold),
-        child: value,
-      )),
+      moneyCap(
+        DefaultTextStyle(
+          style:
+              style?.copyWith(fontWeight: FontWeight.bold) ??
+              const TextStyle(fontWeight: FontWeight.bold),
+          child: value,
+        ),
+      ),
     ],
   );
 }
@@ -164,6 +171,9 @@ class _PersonBalanceScreenState extends State<_PersonBalanceScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final s = state.s;
+    if (!widget.receivable && !state.isOwner) {
+      return OwnerOnlyPage(title: s.payables, s: s);
+    }
     if (_future == null || _seenRevision != state.revision) {
       _seenRevision = state.revision;
       _future = _load(state);
@@ -173,11 +183,11 @@ class _PersonBalanceScreenState extends State<_PersonBalanceScreen> {
     final label = state.settings.currencyLabel;
     return Scaffold(
       appBar: AppBar(
-          title: Text(widget.receivable ? s.receivables : s.payables)),
+        title: Text(widget.receivable ? s.receivables : s.payables),
+      ),
       body: Column(
         children: [
-          _SearchField(
-              s: s, onChanged: (v) => setState(() => _query = v)),
+          _SearchField(s: s, onChanged: (v) => setState(() => _query = v)),
           Expanded(
             child: FutureBuilder<List<PersonBalance>>(
               future: _future,
@@ -226,37 +236,39 @@ class _PersonBalanceScreenState extends State<_PersonBalanceScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(row.name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium),
+                                Text(
+                                  row.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.titleMedium,
+                                ),
                                 const SizedBox(height: 3),
                                 Text(
                                   [
                                     if (row.phone.isNotEmpty) row.phone,
                                     '${s.itemCount}: ${formatQty(row.itemCount)}',
                                   ].join('  ·  '),
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium
+                                  style: Theme.of(context).textTheme.bodyMedium
                                       ?.copyWith(
-                                          color: scheme.onSurfaceVariant),
+                                        color: scheme.onSurfaceVariant,
+                                      ),
                                 ),
                               ],
                             ),
                           ),
                           const SizedBox(width: 8),
                           moneyCap(
-                            MoneyText(row.amount,
-                                label: label,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
-                                    ?.copyWith(
-                                        fontWeight: FontWeight.bold,
-                                        color: accent)),
+                            MoneyText(
+                              row.amount,
+                              label: label,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: accent,
+                                  ),
+                            ),
                             150,
                           ),
                         ],
@@ -275,11 +287,16 @@ class _PersonBalanceScreenState extends State<_PersonBalanceScreen> {
           final all = snap.data ?? const <PersonBalance>[];
           final total = all.fold<int>(0, (sum, r) => sum + r.amount);
           final items = all.fold<int>(0, (sum, r) => sum + r.itemCount);
-          return _FooterBar(children: [
-            _footerPair(context, s.itemCount, Text(formatQty(items))),
-            _footerPair(context, s.grandTotal,
-                MoneyText(total, label: label)),
-          ]);
+          return _FooterBar(
+            children: [
+              _footerPair(context, s.itemCount, Text(formatQty(items))),
+              _footerPair(
+                context,
+                s.grandTotal,
+                MoneyText(total, label: label),
+              ),
+            ],
+          );
         },
       ),
     );
@@ -341,8 +358,11 @@ class _DailyScreenState extends State<_DailyScreen> {
     final List<Widget> rows;
     try {
       if (widget.sales) {
-        final sales =
-            await state.repo.listSales(from: date, to: date, limit: 500);
+        final sales = await state.repo.listSales(
+          from: date,
+          to: date,
+          limit: 500,
+        );
         rows = [
           for (final sale in sales)
             ListTile(
@@ -356,13 +376,15 @@ class _DailyScreenState extends State<_DailyScreen> {
                 overflow: TextOverflow.ellipsis,
               ),
               subtitle: Text(fmtDateTime(sale.createdAt)),
-              trailing: moneyCap(
-                  MoneyText(sale.total, label: label), 130),
+              trailing: moneyCap(MoneyText(sale.total, label: label), 130),
             ),
         ];
       } else {
-        final purchases = await state.repo
-            .listPurchases(from: date, to: date, limit: 500);
+        final purchases = await state.repo.listPurchases(
+          from: date,
+          to: date,
+          limit: 500,
+        );
         rows = [
           for (final p in purchases)
             ListTile(
@@ -399,13 +421,13 @@ class _DailyScreenState extends State<_DailyScreen> {
               ? EmptyState(icon: Icons.inbox_outlined, message: s.noData)
               : ConstrainedBox(
                   constraints: BoxConstraints(
-                      maxHeight: MediaQuery.sizeOf(ctx).height * 0.6),
+                    maxHeight: MediaQuery.sizeOf(ctx).height * 0.6,
+                  ),
                   child: ListView(shrinkWrap: true, children: rows),
                 ),
         ),
         actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: Text(s.close)),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.close)),
         ],
       ),
     );
@@ -415,6 +437,9 @@ class _DailyScreenState extends State<_DailyScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final s = state.s;
+    if (!widget.sales && !state.isOwner) {
+      return OwnerOnlyPage(title: s.dailyPurchases, s: s);
+    }
     if (_future == null || _seenRevision != state.revision) {
       _seenRevision = state.revision;
       _future = _load(state);
@@ -425,7 +450,8 @@ class _DailyScreenState extends State<_DailyScreen> {
         '${_month.year}-${_month.month.toString().padLeft(2, '0')}';
     return Scaffold(
       appBar: AppBar(
-          title: Text(widget.sales ? s.dailySales : s.dailyPurchases)),
+        title: Text(widget.sales ? s.dailySales : s.dailyPurchases),
+      ),
       body: Column(
         children: [
           Padding(
@@ -441,15 +467,18 @@ class _DailyScreenState extends State<_DailyScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.calendar_month_outlined,
-                          color: scheme.primary),
+                      Icon(
+                        Icons.calendar_month_outlined,
+                        color: scheme.primary,
+                      ),
                       const SizedBox(width: 8),
                       Flexible(
-                        child: Text('$monthLabel · ${s.month}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style:
-                                Theme.of(context).textTheme.titleMedium),
+                        child: Text(
+                          '$monthLabel · ${s.month}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                       ),
                     ],
                   ),
@@ -480,11 +509,14 @@ class _DailyScreenState extends State<_DailyScreen> {
                   ..sort((a, b) => a.day.compareTo(b.day));
                 if (rows.isEmpty) {
                   return EmptyState(
-                      icon: Icons.calendar_month_outlined,
-                      message: s.noData);
+                    icon: Icons.calendar_month_outlined,
+                    message: s.noData,
+                  );
                 }
                 final maxTotal = rows.fold<int>(
-                    1, (m, r) => r.total > m ? r.total : m);
+                  1,
+                  (m, r) => r.total > m ? r.total : m,
+                );
                 return ListView.builder(
                   padding: const EdgeInsets.only(top: 8, bottom: 16),
                   itemCount: rows.length,
@@ -502,42 +534,44 @@ class _DailyScreenState extends State<_DailyScreen> {
                               CircleAvatar(
                                 radius: 18,
                                 backgroundColor: scheme.primaryContainer,
-                                child: Text('${row.day.day}',
-                                    style: TextStyle(
-                                        color:
-                                            scheme.onPrimaryContainer,
-                                        fontWeight: FontWeight.bold)),
+                                child: Text(
+                                  '${row.day.day}',
+                                  style: TextStyle(
+                                    color: scheme.onPrimaryContainer,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(fmtDate(date),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium),
+                                    Text(
+                                      fmtDate(date),
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleMedium,
+                                    ),
                                     Text(
                                       '${s.voucherCount}: ${formatQty(row.count)}',
                                       style: Theme.of(context)
                                           .textTheme
                                           .bodyMedium
                                           ?.copyWith(
-                                              color:
-                                                  scheme.onSurfaceVariant),
+                                            color: scheme.onSurfaceVariant,
+                                          ),
                                     ),
                                   ],
                                 ),
                               ),
                               moneyCap(
-                                MoneyText(row.total,
-                                    label: label,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(
-                                            fontWeight: FontWeight.bold)),
+                                MoneyText(
+                                  row.total,
+                                  label: label,
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.bold),
+                                ),
                                 150,
                               ),
                               const Icon(Icons.chevron_right),
@@ -547,12 +581,9 @@ class _DailyScreenState extends State<_DailyScreen> {
                           ClipRRect(
                             borderRadius: BorderRadius.circular(6),
                             child: LinearProgressIndicator(
-                              value: maxTotal == 0
-                                  ? 0
-                                  : row.total / maxTotal,
+                              value: maxTotal == 0 ? 0 : row.total / maxTotal,
                               minHeight: 6,
-                              backgroundColor:
-                                  scheme.surfaceContainerHighest,
+                              backgroundColor: scheme.surfaceContainerHighest,
                               color: scheme.primary,
                             ),
                           ),
@@ -572,12 +603,16 @@ class _DailyScreenState extends State<_DailyScreen> {
           final all = snap.data ?? const <DailyTotal>[];
           final total = all.fold<int>(0, (sum, r) => sum + r.total);
           final count = all.fold<int>(0, (sum, r) => sum + r.count);
-          return _FooterBar(children: [
-            _footerPair(
-                context, s.voucherCount, Text(formatQty(count))),
-            _footerPair(context, s.grandTotal,
-                MoneyText(total, label: label)),
-          ]);
+          return _FooterBar(
+            children: [
+              _footerPair(context, s.voucherCount, Text(formatQty(count))),
+              _footerPair(
+                context,
+                s.grandTotal,
+                MoneyText(total, label: label),
+              ),
+            ],
+          );
         },
       ),
     );
@@ -654,15 +689,22 @@ class _HeldSalesScreenState extends State<HeldSalesScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: Row(
               children: [
-                Icon(Icons.info_outline,
-                    size: 18, color: scheme.onSurfaceVariant),
+                Icon(
+                  Icons.info_outline,
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    _t(s, 'ပြန်ယူရန် POS မျက်နှာပြင်မှ ဖွင့်ပါ',
-                        'Resume a held sale from the POS screen'),
+                    _t(
+                      s,
+                      'ပြန်ယူရန် POS မျက်နှာပြင်မှ ဖွင့်ပါ',
+                      'Resume a held sale from the POS screen',
+                    ),
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant),
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],
@@ -676,8 +718,8 @@ class _HeldSalesScreenState extends State<HeldSalesScreen> {
                   return ErrorRetry(
                     s: s,
                     error: snap.error!,
-                    onRetry: () => setState(
-                        () => _future = state.repo.listHeldCarts()),
+                    onRetry: () =>
+                        setState(() => _future = state.repo.listHeldCarts()),
                   );
                 }
                 if (!snap.hasData) {
@@ -686,8 +728,9 @@ class _HeldSalesScreenState extends State<HeldSalesScreen> {
                 final rows = snap.data!;
                 if (rows.isEmpty) {
                   return EmptyState(
-                      icon: Icons.pause_circle_outline,
-                      message: s.noData);
+                    icon: Icons.pause_circle_outline,
+                    message: s.noData,
+                  );
                 }
                 return ListView.builder(
                   padding: const EdgeInsets.only(top: 8, bottom: 16),
@@ -701,43 +744,45 @@ class _HeldSalesScreenState extends State<HeldSalesScreen> {
                         children: [
                           CircleAvatar(
                             backgroundColor: scheme.tertiaryContainer,
-                            child: Icon(Icons.pause_circle_outline,
-                                color: scheme.onTertiaryContainer),
+                            child: Icon(
+                              Icons.pause_circle_outline,
+                              color: scheme.onTertiaryContainer,
+                            ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(cart.name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium),
+                                Text(
+                                  cart.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.titleMedium,
+                                ),
                                 const SizedBox(height: 3),
                                 Text(
                                   '${fmtDateTime(cart.createdAt)} · '
                                   '${s.itemCount}: ${formatQty(lines)} · '
                                   '${s.qty}: ${formatQty(qty)}',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium
+                                  style: Theme.of(context).textTheme.bodyMedium
                                       ?.copyWith(
-                                          color: scheme.onSurfaceVariant),
+                                        color: scheme.onSurfaceVariant,
+                                      ),
                                 ),
                               ],
                             ),
                           ),
                           const SizedBox(width: 8),
                           moneyCap(
-                            MoneyText(amount,
-                                label: label,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
-                                    ?.copyWith(
-                                        fontWeight: FontWeight.bold)),
+                            MoneyText(
+                              amount,
+                              label: label,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                            ),
                             130,
                           ),
                           IconButton(
@@ -859,7 +904,9 @@ class _StaffExpensesScreenState extends State<StaffExpensesScreen> {
                     items: [
                       for (final member in staff)
                         DropdownMenuItem(
-                            value: member.name, child: Text(member.name)),
+                          value: member.name,
+                          child: Text(member.name),
+                        ),
                     ],
                     onChanged: (v) => setLocal(() => pickedStaff = v),
                   ),
@@ -884,8 +931,7 @@ class _StaffExpensesScreenState extends State<StaffExpensesScreen> {
                     final picked = await showDatePicker(
                       context: ctx,
                       firstDate: DateTime(2020),
-                      lastDate:
-                          DateTime.now().add(const Duration(days: 365)),
+                      lastDate: DateTime.now().add(const Duration(days: 365)),
                       initialDate: date,
                     );
                     if (picked != null) setLocal(() => date = picked);
@@ -896,11 +942,13 @@ class _StaffExpensesScreenState extends State<StaffExpensesScreen> {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(s.cancel)),
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(s.cancel),
+            ),
             FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(s.save)),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(s.save),
+            ),
           ],
         ),
       ),
@@ -948,6 +996,9 @@ class _StaffExpensesScreenState extends State<StaffExpensesScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final s = state.s;
+    if (!state.isOwner) {
+      return OwnerOnlyPage(title: s.staffExpenses, s: s);
+    }
     if (_future == null || _seenRevision != state.revision) {
       _seenRevision = state.revision;
       _future = _load(state);
@@ -985,21 +1036,28 @@ class _StaffExpensesScreenState extends State<StaffExpensesScreen> {
                         isDense: true,
                         decoration: InputDecoration(
                           labelText: s.staff,
-                          prefixIcon:
-                              const Icon(Icons.person_outline, size: 20),
+                          prefixIcon: const Icon(
+                            Icons.person_outline,
+                            size: 20,
+                          ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
                         ),
                         items: [
                           DropdownMenuItem<String?>(
-                              value: null, child: Text(s.all)),
+                            value: null,
+                            child: Text(s.all),
+                          ),
                           for (final member in staff)
                             DropdownMenuItem<String?>(
-                                value: member.name,
-                                child: Text(member.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis)),
+                              value: member.name,
+                              child: Text(
+                                member.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                         ],
                         onChanged: (v) {
                           setState(() => _staffFilter = v);
@@ -1013,7 +1071,8 @@ class _StaffExpensesScreenState extends State<StaffExpensesScreen> {
                   onPressed: () => _pickRange(state),
                   icon: const Icon(Icons.date_range_outlined),
                   label: Text(
-                      '${fmtDate(_range.start)} – ${fmtDate(_range.end)}'),
+                    '${fmtDate(_range.start)} – ${fmtDate(_range.end)}',
+                  ),
                 ),
                 Chip(
                   avatar: const Icon(Icons.payments_outlined, size: 18),
@@ -1039,7 +1098,9 @@ class _StaffExpensesScreenState extends State<StaffExpensesScreen> {
                 final rows = snap.data!.expenses;
                 if (rows.isEmpty) {
                   return EmptyState(
-                      icon: Icons.badge_outlined, message: s.noData);
+                    icon: Icons.badge_outlined,
+                    message: s.noData,
+                  );
                 }
                 return ListView.builder(
                   padding: const EdgeInsets.only(top: 8, bottom: 88),
@@ -1052,20 +1113,24 @@ class _StaffExpensesScreenState extends State<StaffExpensesScreen> {
                         children: [
                           CircleAvatar(
                             backgroundColor: scheme.secondaryContainer,
-                            child: Icon(Icons.badge_outlined,
-                                color: scheme.onSecondaryContainer),
+                            child: Icon(
+                              Icons.badge_outlined,
+                              color: scheme.onSecondaryContainer,
+                            ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(e.staffName,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium),
+                                Text(
+                                  e.staffName,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.titleMedium,
+                                ),
                                 const SizedBox(height: 3),
                                 Text(
                                   [
@@ -1074,24 +1139,22 @@ class _StaffExpensesScreenState extends State<StaffExpensesScreen> {
                                     if (e.actor.isNotEmpty)
                                       '${s.actor}: ${e.actor}',
                                   ].join('  ·  '),
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium
+                                  style: Theme.of(context).textTheme.bodyMedium
                                       ?.copyWith(
-                                          color: scheme.onSurfaceVariant),
+                                        color: scheme.onSurfaceVariant,
+                                      ),
                                 ),
                               ],
                             ),
                           ),
                           const SizedBox(width: 8),
                           moneyCap(
-                            MoneyText(e.amount,
-                                label: label,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
-                                    ?.copyWith(
-                                        fontWeight: FontWeight.bold)),
+                            MoneyText(
+                              e.amount,
+                              label: label,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                            ),
                             130,
                           ),
                           IconButton(
@@ -1114,12 +1177,16 @@ class _StaffExpensesScreenState extends State<StaffExpensesScreen> {
         builder: (context, snap) {
           final rows = snap.data?.expenses ?? const <StaffExpense>[];
           final total = rows.fold<int>(0, (sum, e) => sum + e.amount);
-          return _FooterBar(children: [
-            _footerPair(
-                context, s.itemCount, Text(formatQty(rows.length))),
-            _footerPair(context, s.grandTotal,
-                MoneyText(total, label: label)),
-          ]);
+          return _FooterBar(
+            children: [
+              _footerPair(context, s.itemCount, Text(formatQty(rows.length))),
+              _footerPair(
+                context,
+                s.grandTotal,
+                MoneyText(total, label: label),
+              ),
+            ],
+          );
         },
       ),
     );

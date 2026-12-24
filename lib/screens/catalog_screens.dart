@@ -35,9 +35,7 @@ class _SearchField extends StatelessWidget {
           prefixIcon: const Icon(Icons.search),
           hintText: s.searchHint,
           isDense: true,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
         ),
       ),
     );
@@ -67,7 +65,9 @@ class _AccentCard extends StatelessWidget {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 14, vertical: 12),
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                   child: child,
                 ),
               ),
@@ -93,7 +93,8 @@ class _Pill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
         color: (color ?? scheme.secondaryContainer).withValues(
-            alpha: color == null ? 1 : 0.14),
+          alpha: color == null ? 1 : 0.14,
+        ),
         borderRadius: BorderRadius.circular(24),
       ),
       child: Row(
@@ -103,10 +104,12 @@ class _Pill extends StatelessWidget {
           const SizedBox(width: 4),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 230),
-            child: Text(text,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: fg)),
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: fg),
+            ),
           ),
         ],
       ),
@@ -148,15 +151,22 @@ Widget _footerPair(BuildContext context, String label, Widget value) {
     children: [
       ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 190),
-        child: Text(label,
-            style: style, maxLines: 2, overflow: TextOverflow.ellipsis),
+        child: Text(
+          label,
+          style: style,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
       const SizedBox(width: 8),
-      moneyCap(DefaultTextStyle(
-        style: style?.copyWith(fontWeight: FontWeight.bold) ??
-            const TextStyle(fontWeight: FontWeight.bold),
-        child: value,
-      )),
+      moneyCap(
+        DefaultTextStyle(
+          style:
+              style?.copyWith(fontWeight: FontWeight.bold) ??
+              const TextStyle(fontWeight: FontWeight.bold),
+          child: value,
+        ),
+      ),
     ],
   );
 }
@@ -190,11 +200,13 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       label: s.name,
     );
     if (name == null || name.trim().isEmpty || !mounted) return;
-    await state.repo.saveCategory(Category(
-      id: existing?.id,
-      name: name.trim(),
-      sortOrder: existing?.sortOrder ?? 0,
-    ));
+    await state.repo.saveCategory(
+      Category(
+        id: existing?.id,
+        name: name.trim(),
+        sortOrder: existing?.sortOrder ?? 0,
+      ),
+    );
     state.bump();
     if (mounted) showSnack(context, s.saved);
   }
@@ -235,17 +247,17 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
           : null,
       body: Column(
         children: [
-          _SearchField(
-              s: s, onChanged: (v) => setState(() => _query = v)),
+          _SearchField(s: s, onChanged: (v) => setState(() => _query = v)),
           Expanded(
             child: FutureBuilder<List<CategorySummary>>(
               future: _future,
               builder: (context, snap) {
                 if (snap.hasError) {
                   return ErrorRetry(
-                      s: s,
-                      error: snap.error!,
-                      onRetry: () => _reload(state));
+                    s: s,
+                    error: snap.error!,
+                    onRetry: () => _reload(state),
+                  );
                 }
                 if (!snap.hasData) {
                   return const Center(child: CircularProgressIndicator());
@@ -256,7 +268,9 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                     .toList();
                 if (rows.isEmpty) {
                   return EmptyState(
-                      icon: Icons.category_outlined, message: s.noData);
+                    icon: Icons.category_outlined,
+                    message: s.noData,
+                  );
                 }
                 return ListView.builder(
                   padding: const EdgeInsets.only(top: 8, bottom: 88),
@@ -272,33 +286,42 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                         children: [
                           CircleAvatar(
                             backgroundColor: scheme.primaryContainer,
-                            child: Icon(Icons.category_outlined,
-                                color: scheme.onPrimaryContainer),
+                            child: Icon(
+                              Icons.category_outlined,
+                              color: scheme.onPrimaryContainer,
+                            ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(row.category.name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium),
+                                Text(
+                                  row.category.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.titleMedium,
+                                ),
                                 const SizedBox(height: 5),
-                                Wrap(spacing: 6, runSpacing: 4, children: [
-                                  _Pill(
-                                    icon: Icons.inventory_2_outlined,
-                                    text:
-                                        '${s.productCount}: ${formatQty(row.productCount)}',
-                                  ),
-                                  _Pill(
-                                    icon: Icons.payments_outlined,
-                                    text:
-                                        '${s.stockValue}: ${formatMmk(row.stockValue, state.settings.currencyLabel)}',
-                                  ),
-                                ]),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: [
+                                    _Pill(
+                                      icon: Icons.inventory_2_outlined,
+                                      text:
+                                          '${s.productCount}: ${formatQty(row.productCount)}',
+                                    ),
+                                    if (state.isOwner)
+                                      _Pill(
+                                        icon: Icons.payments_outlined,
+                                        text:
+                                            '${s.stockValue}: ${formatMmk(row.stockValue, state.settings.currencyLabel)}',
+                                      ),
+                                  ],
+                                ),
                               ],
                             ),
                           ),
@@ -310,9 +333,13 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                                   : _delete(state, row.category),
                               itemBuilder: (_) => [
                                 PopupMenuItem(
-                                    value: 'edit', child: Text(s.edit)),
+                                  value: 'edit',
+                                  child: Text(s.edit),
+                                ),
                                 PopupMenuItem(
-                                    value: 'delete', child: Text(s.delete)),
+                                  value: 'delete',
+                                  child: Text(s.delete),
+                                ),
                               ],
                             ),
                         ],
@@ -329,17 +356,19 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
         future: _future,
         builder: (context, snap) {
           final all = snap.data ?? const <CategorySummary>[];
-          final products =
-              all.fold<int>(0, (sum, r) => sum + r.productCount);
+          final products = all.fold<int>(0, (sum, r) => sum + r.productCount);
           final value = all.fold<int>(0, (sum, r) => sum + r.stockValue);
-          return _FooterBar(children: [
-            _footerPair(context, s.productCount,
-                Text(formatQty(products))),
-            _footerPair(
-                context,
-                s.grandTotal,
-                MoneyText(value, label: state.settings.currencyLabel)),
-          ]);
+          return _FooterBar(
+            children: [
+              _footerPair(context, s.productCount, Text(formatQty(products))),
+              if (state.isOwner)
+                _footerPair(
+                  context,
+                  s.grandTotal,
+                  MoneyText(value, label: state.settings.currencyLabel),
+                ),
+            ],
+          );
         },
       ),
     );
@@ -375,8 +404,7 @@ class _UnitsScreenState extends State<UnitsScreen> {
       appBar: AppBar(title: Text(s.unitsList)),
       body: Column(
         children: [
-          _SearchField(
-              s: s, onChanged: (v) => setState(() => _query = v)),
+          _SearchField(s: s, onChanged: (v) => setState(() => _query = v)),
           Expanded(
             child: FutureBuilder<List<UnitSummary>>(
               future: _future,
@@ -385,8 +413,8 @@ class _UnitsScreenState extends State<UnitsScreen> {
                   return ErrorRetry(
                     s: s,
                     error: snap.error!,
-                    onRetry: () => setState(
-                        () => _future = state.repo.unitSummaries()),
+                    onRetry: () =>
+                        setState(() => _future = state.repo.unitSummaries()),
                   );
                 }
                 if (!snap.hasData) {
@@ -397,7 +425,9 @@ class _UnitsScreenState extends State<UnitsScreen> {
                     .toList();
                 if (rows.isEmpty) {
                   return EmptyState(
-                      icon: Icons.straighten_outlined, message: s.noData);
+                    icon: Icons.straighten_outlined,
+                    message: s.noData,
+                  );
                 }
                 return ListView.builder(
                   padding: const EdgeInsets.only(top: 8, bottom: 16),
@@ -410,20 +440,24 @@ class _UnitsScreenState extends State<UnitsScreen> {
                         children: [
                           CircleAvatar(
                             backgroundColor: scheme.tertiaryContainer,
-                            child: Icon(Icons.straighten_outlined,
-                                color: scheme.onTertiaryContainer),
+                            child: Icon(
+                              Icons.straighten_outlined,
+                              color: scheme.onTertiaryContainer,
+                            ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(row.name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium),
+                                Text(
+                                  row.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.titleMedium,
+                                ),
                                 if (row.conversionNote.trim().isNotEmpty) ...[
                                   const SizedBox(height: 3),
                                   Text(
@@ -432,7 +466,8 @@ class _UnitsScreenState extends State<UnitsScreen> {
                                         .textTheme
                                         .bodyMedium
                                         ?.copyWith(
-                                            color: scheme.onSurfaceVariant),
+                                          color: scheme.onSurfaceVariant,
+                                        ),
                                   ),
                                 ],
                               ],
@@ -441,8 +476,7 @@ class _UnitsScreenState extends State<UnitsScreen> {
                           const SizedBox(width: 8),
                           _Pill(
                             icon: Icons.inventory_2_outlined,
-                            text:
-                                '${s.itemCount}: ${formatQty(row.itemCount)}',
+                            text: '${s.itemCount}: ${formatQty(row.itemCount)}',
                           ),
                         ],
                       ),
@@ -459,11 +493,12 @@ class _UnitsScreenState extends State<UnitsScreen> {
         builder: (context, snap) {
           final all = snap.data ?? const <UnitSummary>[];
           final items = all.fold<int>(0, (sum, r) => sum + r.itemCount);
-          return _FooterBar(children: [
-            _footerPair(
-                context, s.totalUnits, Text(formatQty(all.length))),
-            _footerPair(context, s.itemCount, Text(formatQty(items))),
-          ]);
+          return _FooterBar(
+            children: [
+              _footerPair(context, s.totalUnits, Text(formatQty(all.length))),
+              _footerPair(context, s.itemCount, Text(formatQty(items))),
+            ],
+          );
         },
       ),
     );
@@ -501,8 +536,7 @@ class _ExpiryScreenState extends State<ExpiryScreen> {
       appBar: AppBar(title: Text(s.expiryList)),
       body: Column(
         children: [
-          _SearchField(
-              s: s, onChanged: (v) => setState(() => _query = v)),
+          _SearchField(s: s, onChanged: (v) => setState(() => _query = v)),
           Expanded(
             child: FutureBuilder<List<Product>>(
               future: _future,
@@ -519,12 +553,15 @@ class _ExpiryScreenState extends State<ExpiryScreen> {
                   return const Center(child: CircularProgressIndicator());
                 }
                 final rows = snap.data!
-                    .where((p) =>
-                        _matches(_query, [p.name, p.nameEn, p.barcode]))
+                    .where(
+                      (p) => _matches(_query, [p.name, p.nameEn, p.barcode]),
+                    )
                     .toList();
                 if (rows.isEmpty) {
                   return EmptyState(
-                      icon: Icons.event_busy_outlined, message: s.noData);
+                    icon: Icons.event_busy_outlined,
+                    message: s.noData,
+                  );
                 }
                 return ListView.builder(
                   padding: const EdgeInsets.only(top: 8, bottom: 16),
@@ -536,9 +573,11 @@ class _ExpiryScreenState extends State<ExpiryScreen> {
                         : DateTime.tryParse(p.expiryDate!);
                     final daysLeft = expiry == null
                         ? null
-                        : DateTime(expiry.year, expiry.month, expiry.day)
-                            .difference(today)
-                            .inDays;
+                        : DateTime(
+                            expiry.year,
+                            expiry.month,
+                            expiry.day,
+                          ).difference(today).inDays;
                     final Color accent;
                     final String badge;
                     if (daysLeft == null) {
@@ -570,43 +609,51 @@ class _ExpiryScreenState extends State<ExpiryScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(children: [
-                                  Flexible(
-                                    child: Text(p.name,
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        p.name,
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium),
-                                  ),
-                                  if (p.isSample) ...[
-                                    const SizedBox(width: 6),
-                                    SampleBadge(s.sample),
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.titleMedium,
+                                      ),
+                                    ),
+                                    if (p.isSample) ...[
+                                      const SizedBox(width: 6),
+                                      SampleBadge(s.sample),
+                                    ],
                                   ],
-                                ]),
+                                ),
                                 const SizedBox(height: 3),
                                 Text(
                                   expiry == null
                                       ? s.noExpiryDate
                                       : '${s.expiryDate}: ${fmtDate(expiry)}',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium
+                                  style: Theme.of(context).textTheme.bodyMedium
                                       ?.copyWith(
-                                          color: scheme.onSurfaceVariant),
+                                        color: scheme.onSurfaceVariant,
+                                      ),
                                 ),
                                 const SizedBox(height: 5),
-                                Wrap(spacing: 6, runSpacing: 4, children: [
-                                  _Pill(
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: [
+                                    _Pill(
                                       icon: Icons.schedule_outlined,
                                       text: badge,
-                                      color: accent),
-                                  _Pill(
-                                    icon: Icons.inventory_2_outlined,
-                                    text:
-                                        '${s.stockQty}: ${formatQty(p.stockBaseQty)} ${p.baseUnit}',
-                                  ),
-                                ]),
+                                      color: accent,
+                                    ),
+                                    _Pill(
+                                      icon: Icons.inventory_2_outlined,
+                                      text:
+                                          '${s.stockQty}: ${formatQty(p.stockBaseQty)} ${p.baseUnit}',
+                                    ),
+                                  ],
+                                ),
                               ],
                             ),
                           ),
@@ -649,6 +696,9 @@ class _PurchasePriceScreenState extends State<PurchasePriceScreen> {
       _seenRevision = state.revision;
       _future = state.repo.expiryList();
     }
+    if (!state.isOwner) {
+      return OwnerOnlyPage(title: s.purchasePriceList, s: s);
+    }
     final scheme = Theme.of(context).colorScheme;
     final label = state.settings.currencyLabel;
     return Scaffold(
@@ -657,17 +707,16 @@ class _PurchasePriceScreenState extends State<PurchasePriceScreen> {
         actions: [
           IconButton(
             tooltip: _az ? 'A-Z' : 'Z-A',
-            icon: Icon(_az
-                ? Icons.sort_by_alpha
-                : Icons.sort_by_alpha_outlined),
+            icon: Icon(
+              _az ? Icons.sort_by_alpha : Icons.sort_by_alpha_outlined,
+            ),
             onPressed: () => setState(() => _az = !_az),
           ),
         ],
       ),
       body: Column(
         children: [
-          _SearchField(
-              s: s, onChanged: (v) => setState(() => _query = v)),
+          _SearchField(s: s, onChanged: (v) => setState(() => _query = v)),
           Expanded(
             child: FutureBuilder<List<Product>>(
               future: _future,
@@ -683,19 +732,24 @@ class _PurchasePriceScreenState extends State<PurchasePriceScreen> {
                 if (!snap.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                final rows = snap.data!
-                    .where((p) =>
-                        _matches(_query, [p.name, p.nameEn, p.barcode]))
-                    .toList()
-                  ..sort((a, b) {
-                    final cmp =
-                        a.name.toLowerCase().compareTo(b.name.toLowerCase());
-                    return _az ? cmp : -cmp;
-                  });
+                final rows =
+                    snap.data!
+                        .where(
+                          (p) =>
+                              _matches(_query, [p.name, p.nameEn, p.barcode]),
+                        )
+                        .toList()
+                      ..sort((a, b) {
+                        final cmp = a.name.toLowerCase().compareTo(
+                          b.name.toLowerCase(),
+                        );
+                        return _az ? cmp : -cmp;
+                      });
                 if (rows.isEmpty) {
                   return EmptyState(
-                      icon: Icons.price_change_outlined,
-                      message: s.noData);
+                    icon: Icons.price_change_outlined,
+                    message: s.noData,
+                  );
                 }
                 return ListView.builder(
                   padding: const EdgeInsets.only(top: 8, bottom: 16),
@@ -708,47 +762,55 @@ class _PurchasePriceScreenState extends State<PurchasePriceScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(children: [
-                            Expanded(
-                              child: Text(p.name,
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  p.name,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium),
-                            ),
-                            if (p.isSample) SampleBadge(s.sample),
-                          ]),
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.titleMedium,
+                                ),
+                              ),
+                              if (p.isSample) SampleBadge(s.sample),
+                            ],
+                          ),
                           const SizedBox(height: 6),
-                          Wrap(spacing: 6, runSpacing: 4, children: [
-                            if (state.isOwner)
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              if (state.isOwner)
+                                _Pill(
+                                  icon: Icons.shopping_cart_outlined,
+                                  text:
+                                      '${s.costPrice}: ${formatMmk(p.costPrice, label)}',
+                                ),
                               _Pill(
-                                icon: Icons.shopping_cart_outlined,
+                                icon: Icons.sell_outlined,
                                 text:
-                                    '${s.costPrice}: ${formatMmk(p.costPrice, label)}',
+                                    '${s.retailPrice}: ${formatMmk(p.retailPrice, label)}',
                               ),
-                            _Pill(
-                              icon: Icons.sell_outlined,
-                              text:
-                                  '${s.retailPrice}: ${formatMmk(p.retailPrice, label)}',
-                            ),
-                            _Pill(
-                              icon: Icons.storefront_outlined,
-                              text:
-                                  '${s.wholesalePrice}: ${formatMmk(p.wholesalePrice, label)}',
-                            ),
-                            _Pill(
-                              icon: Icons.inventory_2_outlined,
-                              text:
-                                  '${s.stockQty}: ${formatQty(p.stockBaseQty)} ${p.baseUnit}',
-                            ),
-                            if (state.isOwner)
                               _Pill(
-                                icon: Icons.payments_outlined,
+                                icon: Icons.storefront_outlined,
                                 text:
-                                    '${s.stockValue}: ${formatMmk(value, label)}',
+                                    '${s.wholesalePrice}: ${formatMmk(p.wholesalePrice, label)}',
                               ),
-                          ]),
+                              _Pill(
+                                icon: Icons.inventory_2_outlined,
+                                text:
+                                    '${s.stockQty}: ${formatQty(p.stockBaseQty)} ${p.baseUnit}',
+                              ),
+                              if (state.isOwner)
+                                _Pill(
+                                  icon: Icons.payments_outlined,
+                                  text:
+                                      '${s.stockValue}: ${formatMmk(value, label)}',
+                                ),
+                            ],
+                          ),
                         ],
                       ),
                     );
@@ -766,14 +828,20 @@ class _PurchasePriceScreenState extends State<PurchasePriceScreen> {
               .where((p) => _matches(_query, [p.name, p.nameEn, p.barcode]))
               .toList();
           final value = all.fold<int>(
-              0, (sum, p) => sum + p.costPrice * p.stockBaseQty);
-          return _FooterBar(children: [
-            _footerPair(
-                context, s.productCount, Text(formatQty(all.length))),
-            if (state.isOwner)
-              _footerPair(context, s.stockValueList,
-                  MoneyText(value, label: label)),
-          ]);
+            0,
+            (sum, p) => sum + p.costPrice * p.stockBaseQty,
+          );
+          return _FooterBar(
+            children: [
+              _footerPair(context, s.productCount, Text(formatQty(all.length))),
+              if (state.isOwner)
+                _footerPair(
+                  context,
+                  s.stockValueList,
+                  MoneyText(value, label: label),
+                ),
+            ],
+          );
         },
       ),
     );

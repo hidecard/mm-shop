@@ -10,18 +10,19 @@ import '../widgets/common.dart';
 /// (the default 40dp inset leaves only ~192dp of content there).
 EdgeInsets _dialogInset(BuildContext context) =>
     MediaQuery.sizeOf(context).width < 400
-        ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
-        : const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
+    ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
+    : const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
 
 /// Caps a trailing amount so a long MMK value can never push the
 /// title out of the row; it scales down instead of overflowing.
 Widget _moneyCap(Widget child, [double maxWidth = 140]) => ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth),
-      child: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerRight,
-          child: child),
-    );
+  constraints: BoxConstraints(maxWidth: maxWidth),
+  child: FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: Alignment.centerRight,
+    child: child,
+  ),
+);
 
 class _StockData {
   final List<Product> lowStock;
@@ -31,8 +32,15 @@ class _StockData {
   final List<Product> products;
   final List<Supplier> suppliers;
   final List<ReorderItem> reorder;
-  const _StockData(this.lowStock, this.expiring, this.movements,
-      this.purchases, this.products, this.suppliers, this.reorder);
+  const _StockData(
+    this.lowStock,
+    this.expiring,
+    this.movements,
+    this.purchases,
+    this.products,
+    this.suppliers,
+    this.reorder,
+  );
 }
 
 class _PurchaseRow {
@@ -77,8 +85,11 @@ class _StockScreenState extends State<StockScreen> {
     );
   }
 
-  Future<void> _adjust(AppState state, List<Product> products,
-      [Product? preset]) async {
+  Future<void> _adjust(
+    AppState state,
+    List<Product> products, [
+    Product? preset,
+  ]) async {
     final s = state.s;
     Product? product = preset;
     final delta = TextEditingController();
@@ -93,40 +104,50 @@ class _StockScreenState extends State<StockScreen> {
             constraints: const BoxConstraints(maxWidth: 420),
             child: SingleChildScrollView(
               child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<Product>(
-                  isExpanded: true,
-                  initialValue: product,
-                  decoration: InputDecoration(labelText: s.products),
-                  items: products
-                      .map((p) => DropdownMenuItem(
-                          value: p,
-                          child: Text(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<Product>(
+                    isExpanded: true,
+                    initialValue: product,
+                    decoration: InputDecoration(labelText: s.products),
+                    items: products
+                        .map(
+                          (p) => DropdownMenuItem(
+                            value: p,
+                            child: Text(
                               '${p.name} (${formatQty(p.stockBaseQty)} ${p.baseUnit})',
                               maxLines: 1,
-                              overflow: TextOverflow.ellipsis)))
-                      .toList(),
-                  onChanged: (v) => setLocal(() => product = v),
-                ),
-                const SizedBox(height: 12),
-                NumberField(controller: delta, label: s.deltaQty, signed: true),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: reason,
-                  decoration: InputDecoration(labelText: s.reason),
-                ),
-              ],
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) => setLocal(() => product = v),
+                  ),
+                  const SizedBox(height: 12),
+                  NumberField(
+                    controller: delta,
+                    label: s.deltaQty,
+                    signed: true,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: reason,
+                    decoration: InputDecoration(labelText: s.reason),
+                  ),
+                ],
               ),
             ),
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(s.cancel)),
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(s.cancel),
+            ),
             FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(s.confirm)),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(s.confirm),
+            ),
           ],
         ),
       ),
@@ -158,7 +179,8 @@ class _StockScreenState extends State<StockScreen> {
         builder: (ctx, setLocal) {
           var total = 0;
           for (final row in rows) {
-            total += (int.tryParse(row.qty.text.trim()) ?? 0) *
+            total +=
+                (int.tryParse(row.qty.text.trim()) ?? 0) *
                 (parseMmk(row.cost.text) ?? 0);
           }
           return AlertDialog(
@@ -176,16 +198,22 @@ class _StockScreenState extends State<StockScreen> {
                       decoration: InputDecoration(labelText: s.supplier),
                       items: [
                         DropdownMenuItem<Supplier?>(
-                            value: null,
-                            child: Text(s.noData,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis)),
+                          value: null,
+                          child: Text(
+                            s.noData,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                         for (final sup in data.suppliers)
                           DropdownMenuItem<Supplier?>(
-                              value: sup,
-                              child: Text(sup.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis)),
+                            value: sup,
+                            child: Text(
+                              sup.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                       ],
                       onChanged: (v) => setLocal(() => supplier = v),
                     ),
@@ -196,11 +224,16 @@ class _StockScreenState extends State<StockScreen> {
                         initialValue: rows[i].product,
                         decoration: InputDecoration(labelText: s.products),
                         items: data.products
-                            .map((p) => DropdownMenuItem(
+                            .map(
+                              (p) => DropdownMenuItem(
                                 value: p,
-                                child: Text(p.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis)))
+                                child: Text(
+                                  p.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
                             .toList(),
                         onChanged: (v) => setLocal(() {
                           rows[i].product = v;
@@ -234,7 +267,8 @@ class _StockScreenState extends State<StockScreen> {
                               onPressed: rows.length == 1
                                   ? null
                                   : () => setLocal(
-                                      () => rows.removeAt(i).dispose()),
+                                      () => rows.removeAt(i).dispose(),
+                                    ),
                             ),
                           ],
                         ),
@@ -262,7 +296,8 @@ class _StockScreenState extends State<StockScreen> {
                               onPressed: rows.length == 1
                                   ? null
                                   : () => setLocal(
-                                      () => rows.removeAt(i).dispose()),
+                                      () => rows.removeAt(i).dispose(),
+                                    ),
                             ),
                           ],
                         ),
@@ -270,16 +305,21 @@ class _StockScreenState extends State<StockScreen> {
                     ],
                     OutlinedButton.icon(
                       icon: const Icon(Icons.add),
-                      label: Text(s.add,
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                      label: Text(
+                        s.add,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                       onPressed: () => setLocal(() => rows.add(_PurchaseRow())),
                     ),
                     const SizedBox(height: 12),
                     InfoRow(
-                        label: s.total,
-                        bold: true,
-                        value: _moneyCap(MoneyText(total,
-                            label: state.settings.currencyLabel))),
+                      label: s.total,
+                      bold: true,
+                      value: _moneyCap(
+                        MoneyText(total, label: state.settings.currencyLabel),
+                      ),
+                    ),
                     NumberField(controller: paid, label: s.paid),
                     const SizedBox(height: 12),
                     TextField(
@@ -290,7 +330,8 @@ class _StockScreenState extends State<StockScreen> {
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(
-                            '${s.remainingCredit}: ${formatMmk(total - (parseMmk(paid.text) ?? 0), state.settings.currencyLabel)}'),
+                          '${s.remainingCredit}: ${formatMmk(total - (parseMmk(paid.text) ?? 0), state.settings.currencyLabel)}',
+                        ),
                       ),
                   ],
                 ),
@@ -298,11 +339,13 @@ class _StockScreenState extends State<StockScreen> {
             ),
             actions: [
               TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: Text(s.cancel)),
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(s.cancel),
+              ),
               FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: Text(s.save)),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(s.save),
+              ),
             ],
           );
         },
@@ -318,11 +361,13 @@ class _StockScreenState extends State<StockScreen> {
     for (final row in rows) {
       final qty = int.tryParse(row.qty.text.trim()) ?? 0;
       if (row.product != null && qty > 0) {
-        items.add(PurchaseLine(
-          product: row.product!,
-          qtyBase: qty,
-          unitCost: parseMmk(row.cost.text) ?? 0,
-        ));
+        items.add(
+          PurchaseLine(
+            product: row.product!,
+            qtyBase: qty,
+            unitCost: parseMmk(row.cost.text) ?? 0,
+          ),
+        );
       }
       row.dispose();
     }
@@ -350,7 +395,8 @@ class _StockScreenState extends State<StockScreen> {
     final buffer = StringBuffer('name,stock,suggested\n');
     for (final item in items) {
       buffer.writeln(
-          '${cell(item.product.name)},${item.product.stockBaseQty},${item.suggestedQty}');
+        '${cell(item.product.name)},${item.product.stockBaseQty},${item.suggestedQty}',
+      );
     }
     final path = await BackupService.exportTextFile(
       suggestedName: 'reorder.csv',
@@ -367,212 +413,267 @@ class _StockScreenState extends State<StockScreen> {
       _seenRevision = state.revision;
       _future = _load(state);
     }
-    return FutureBuilder<_StockData>(
-      future: _future,
-      builder: (context, snap) {
-        if (snap.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (snap.hasError) {
-          return ErrorRetry(
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(s.stock, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+      body: FutureBuilder<_StockData>(
+        future: _future,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snap.hasError) {
+            return ErrorRetry(
               s: s,
               error: snap.error!,
-              onRetry: () => setState(() => _future = _load(state)));
-        }
-        final data = snap.data!;
-        return Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 900),
-            child: RefreshIndicator(
-          onRefresh: () async => setState(() => _future = _load(state)),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  FilledButton.icon(
-                    icon: const Icon(Icons.move_to_inbox_outlined),
-                    label: Text(s.purchaseIn,
-                        maxLines: 1, overflow: TextOverflow.ellipsis),
-                    onPressed: () => _purchaseIn(state, data),
-                  ),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.tune_outlined),
-                    label: Text(s.adjustStock,
-                        maxLines: 1, overflow: TextOverflow.ellipsis),
-                    onPressed: () => _adjust(state, data.products),
-                  ),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.fact_check_outlined),
-                    label: Text(s.stocktake,
-                        maxLines: 1, overflow: TextOverflow.ellipsis),
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            _StocktakeScreen(products: data.products),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              SectionCard(
-                title: s.lowStock,
-                icon: Icons.warning_amber_outlined,
-                child: data.lowStock.isEmpty
-                    ? Text(s.noData)
-                    : Column(
-                        children: data.lowStock
-                            .map((p) => ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(p.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis),
-                                  subtitle: Text(
-                                      '${formatQty(p.stockBaseQty)} ${p.baseUnit}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis),
-                                  trailing: IconButton(
-                                    tooltip: s.adjustStock,
-                                    icon: const Icon(Icons.tune_outlined),
-                                    onPressed: () =>
-                                        _adjust(state, data.products, p),
-                                  ),
-                                ))
-                            .toList(),
-                      ),
-              ),
-              SectionCard(
-                title: s.expiring,
-                icon: Icons.schedule_outlined,
-                child: data.expiring.isEmpty
-                    ? Text(s.noData)
-                    : Column(
-                        children: data.expiring
-                            .map((p) => ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(p.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis),
-                                  subtitle: Text(
-                                      '${s.expiryDate}: ${p.expiryDate ?? '-'} · ${formatQty(p.stockBaseQty)} ${p.baseUnit}',
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis),
-                                ))
-                            .toList(),
-                      ),
-              ),
-              SectionCard(
-                title: s.reorder,
-                icon: Icons.shopping_cart_checkout_outlined,
-                trailing: IconButton(
-                  tooltip: s.exportCsv,
-                  icon: const Icon(Icons.upload_file_outlined),
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
-                  onPressed: data.reorder.isEmpty
-                      ? null
-                      : () => _exportReorder(state, data.reorder),
-                ),
-                child: data.reorder.isEmpty
-                    ? Text(s.noData)
-                    : Column(
+              onRetry: () => setState(() => _future = _load(state)),
+            );
+          }
+          final data = snap.data!;
+          return Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 900),
+              child: RefreshIndicator(
+                onRefresh: () async => setState(() => _future = _load(state)),
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    if (state.isOwner)
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 12,
                         children: [
-                          for (final item in data.reorder)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading:
-                                  const Icon(Icons.inventory_2_outlined),
-                              title: Text(item.product.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis),
-                              subtitle: Text(
-                                  '${s.stockQty}: ${formatQty(item.product.stockBaseQty)} ${item.product.baseUnit}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis),
-                              trailing: _moneyCap(
-                                Text(
-                                  '${s.suggestedQty}: ${formatQty(item.suggestedQty)}',
-                                  maxLines: 1,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium,
-                                ),
-                                130,
+                          FilledButton.icon(
+                            icon: const Icon(Icons.move_to_inbox_outlined),
+                            label: Text(
+                              s.purchaseIn,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onPressed: () => _purchaseIn(state, data),
+                          ),
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.tune_outlined),
+                            label: Text(
+                              s.adjustStock,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onPressed: () => _adjust(state, data.products),
+                          ),
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.fact_check_outlined),
+                            label: Text(
+                              s.stocktake,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    _StocktakeScreen(products: data.products),
                               ),
                             ),
+                          ),
                         ],
                       ),
-              ),
-              SectionCard(
-                title: s.purchases,
-                icon: Icons.local_shipping_outlined,
-                child: data.purchases.isEmpty
-                    ? Text(s.noData)
-                    : Column(
-                        children: data.purchases
-                            .map((p) => ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(
-                                      p.supplierName.isEmpty
-                                          ? s.supplier
-                                          : p.supplierName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis),
-                                  subtitle: Text(
-                                      '${fmtDateTime(p.createdAt)} · ${s.paid}: ${formatMmk(p.paidAmount, state.settings.currencyLabel)}',
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis),
-                                  trailing: _moneyCap(MoneyText(p.total,
-                                      label: state.settings.currencyLabel)),
-                                ))
-                            .toList(),
+                    SectionCard(
+                      title: s.lowStock,
+                      icon: Icons.warning_amber_outlined,
+                      child: data.lowStock.isEmpty
+                          ? Text(s.noData)
+                          : Column(
+                              children: data.lowStock
+                                  .map(
+                                    (p) => ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      title: Text(
+                                        p.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      subtitle: Text(
+                                        '${formatQty(p.stockBaseQty)} ${p.baseUnit}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      trailing: state.isOwner
+                                          ? IconButton(
+                                              tooltip: s.adjustStock,
+                                              icon: const Icon(
+                                                Icons.tune_outlined,
+                                              ),
+                                              onPressed: () => _adjust(
+                                                state,
+                                                data.products,
+                                                p,
+                                              ),
+                                            )
+                                          : null,
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                    ),
+                    SectionCard(
+                      title: s.expiring,
+                      icon: Icons.schedule_outlined,
+                      child: data.expiring.isEmpty
+                          ? Text(s.noData)
+                          : Column(
+                              children: data.expiring
+                                  .map(
+                                    (p) => ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      title: Text(
+                                        p.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      subtitle: Text(
+                                        '${s.expiryDate}: ${p.expiryDate ?? '-'} · ${formatQty(p.stockBaseQty)} ${p.baseUnit}',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                    ),
+                    SectionCard(
+                      title: s.reorder,
+                      icon: Icons.shopping_cart_checkout_outlined,
+                      trailing: IconButton(
+                        tooltip: s.exportCsv,
+                        icon: const Icon(Icons.upload_file_outlined),
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                        onPressed: data.reorder.isEmpty
+                            ? null
+                            : () => _exportReorder(state, data.reorder),
                       ),
-              ),
-              SectionCard(
-                title: s.movements,
-                icon: Icons.swap_vert_outlined,
-                child: data.movements.isEmpty
-                    ? Text(s.noData)
-                    : Column(
-                        children: data.movements
-                            .map((m) => ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  leading: Icon(
-                                    m.deltaBaseQty >= 0
-                                        ? Icons.arrow_downward
-                                        : Icons.arrow_upward,
-                                    color: m.deltaBaseQty >= 0
-                                        ? Colors.green
-                                        : Theme.of(context)
-                                            .colorScheme
-                                            .error,
-                                  ),
-                                  title: Text(m.productName,
+                      child: data.reorder.isEmpty
+                          ? Text(s.noData)
+                          : Column(
+                              children: [
+                                for (final item in data.reorder)
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(
+                                      Icons.inventory_2_outlined,
+                                    ),
+                                    title: Text(
+                                      item.product.name,
                                       maxLines: 1,
-                                      overflow: TextOverflow.ellipsis),
-                                  subtitle: Text(
-                                      '${m.reason} · ${m.actor} · ${fmtDateTime(m.createdAt)}',
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis),
-                                  trailing: _moneyCap(
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: Text(
+                                      '${s.stockQty}: ${formatQty(item.product.stockBaseQty)} ${item.product.baseUnit}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    trailing: _moneyCap(
                                       Text(
-                                          '${m.deltaBaseQty >= 0 ? '+' : ''}${formatQty(m.deltaBaseQty)}',
-                                          maxLines: 1),
-                                      90),
-                                ))
-                            .toList(),
+                                        '${s.suggestedQty}: ${formatQty(item.suggestedQty)}',
+                                        maxLines: 1,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.titleMedium,
+                                      ),
+                                      130,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                    ),
+                    if (state.isOwner)
+                      SectionCard(
+                        title: s.purchases,
+                        icon: Icons.local_shipping_outlined,
+                        child: data.purchases.isEmpty
+                            ? Text(s.noData)
+                            : Column(
+                                children: data.purchases
+                                    .map(
+                                      (p) => ListTile(
+                                        contentPadding: EdgeInsets.zero,
+                                        title: Text(
+                                          p.supplierName.isEmpty
+                                              ? s.supplier
+                                              : p.supplierName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        subtitle: Text(
+                                          '${fmtDateTime(p.createdAt)} · ${s.paid}: ${formatMmk(p.paidAmount, state.settings.currencyLabel)}',
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        trailing: _moneyCap(
+                                          MoneyText(
+                                            p.total,
+                                            label: state.settings.currencyLabel,
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
                       ),
+                    SectionCard(
+                      title: s.movements,
+                      icon: Icons.swap_vert_outlined,
+                      child: data.movements.isEmpty
+                          ? Text(s.noData)
+                          : Column(
+                              children: data.movements
+                                  .map(
+                                    (m) => ListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: Icon(
+                                        m.deltaBaseQty >= 0
+                                            ? Icons.arrow_downward
+                                            : Icons.arrow_upward,
+                                        color: m.deltaBaseQty >= 0
+                                            ? Colors.green
+                                            : Theme.of(
+                                                context,
+                                              ).colorScheme.error,
+                                      ),
+                                      title: Text(
+                                        m.productName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      subtitle: Text(
+                                        '${m.reason} · ${m.actor} · ${fmtDateTime(m.createdAt)}',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      trailing: _moneyCap(
+                                        Text(
+                                          '${m.deltaBaseQty >= 0 ? '+' : ''}${formatQty(m.deltaBaseQty)}',
+                                          maxLines: 1,
+                                        ),
+                                        90,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -595,8 +696,9 @@ class _StocktakeScreenState extends State<_StocktakeScreen> {
   void initState() {
     super.initState();
     for (final product in widget.products) {
-      _counted[product.id ?? 0] =
-          TextEditingController(text: '${product.stockBaseQty}');
+      _counted[product.id ?? 0] = TextEditingController(
+        text: '${product.stockBaseQty}',
+      );
     }
   }
 
@@ -656,8 +758,8 @@ class _StocktakeScreenState extends State<_StocktakeScreen> {
     final s = state.s;
     return Scaffold(
       appBar: AppBar(
-          title: Text(s.stocktake,
-              maxLines: 1, overflow: TextOverflow.ellipsis)),
+        title: Text(s.stocktake, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
       body: widget.products.isEmpty
           ? EmptyState(icon: Icons.fact_check_outlined, message: s.noData)
           : Align(
@@ -665,77 +767,80 @@ class _StocktakeScreenState extends State<_StocktakeScreen> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 900),
                 child: ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: widget.products.length,
-              itemBuilder: (context, i) {
-                final product = widget.products[i];
-                final controller = _counted[product.id ?? 0]!;
-                final counted = int.tryParse(controller.text.trim());
-                final variance =
-                    counted == null ? null : counted - product.stockBaseQty;
-                return Card(
-                  margin: const EdgeInsets.symmetric(vertical: 6),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(product.name,
-                            style:
-                                Theme.of(context).textTheme.titleMedium),
-                        Text(
-                            '${s.systemQty}: ${formatQty(product.stockBaseQty)} ${product.baseUnit}'),
-                        const SizedBox(height: 8),
-                        // Counted field + long variance label squeeze
-                        // each other at 320dp; stack on compact widths.
-                        if (MediaQuery.sizeOf(context).width < 420) ...[
-                          NumberField(
-                            controller: controller,
-                            label: s.countedQty,
-                            onChanged: (_) => setState(() {}),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            '${s.variance}: ${variance == null ? '-' : '${variance > 0 ? '+' : ''}${formatQty(variance)}'}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: variance == null || variance == 0
-                                  ? null
-                                  : Theme.of(context).colorScheme.error,
+                  padding: const EdgeInsets.all(16),
+                  itemCount: widget.products.length,
+                  itemBuilder: (context, i) {
+                    final product = widget.products[i];
+                    final controller = _counted[product.id ?? 0]!;
+                    final counted = int.tryParse(controller.text.trim());
+                    final variance = counted == null
+                        ? null
+                        : counted - product.stockBaseQty;
+                    return Card(
+                      margin: const EdgeInsets.symmetric(vertical: 6),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              product.name,
+                              style: Theme.of(context).textTheme.titleMedium,
                             ),
-                          ),
-                        ] else
-                          Row(
-                            children: [
-                              Expanded(
-                                child: NumberField(
-                                  controller: controller,
-                                  label: s.countedQty,
-                                  onChanged: (_) => setState(() {}),
+                            Text(
+                              '${s.systemQty}: ${formatQty(product.stockBaseQty)} ${product.baseUnit}',
+                            ),
+                            const SizedBox(height: 8),
+                            // Counted field + long variance label squeeze
+                            // each other at 320dp; stack on compact widths.
+                            if (MediaQuery.sizeOf(context).width < 420) ...[
+                              NumberField(
+                                controller: controller,
+                                label: s.countedQty,
+                                onChanged: (_) => setState(() {}),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                '${s.variance}: ${variance == null ? '-' : '${variance > 0 ? '+' : ''}${formatQty(variance)}'}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: variance == null || variance == 0
+                                      ? null
+                                      : Theme.of(context).colorScheme.error,
                                 ),
                               ),
-                              const SizedBox(width: 16),
-                              Flexible(
-                                child: Text(
-                                  '${s.variance}: ${variance == null ? '-' : '${variance > 0 ? '+' : ''}${formatQty(variance)}'}',
-                                  textAlign: TextAlign.end,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: variance == null || variance == 0
-                                        ? null
-                                        : Theme.of(context)
-                                            .colorScheme
-                                            .error,
+                            ] else
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: NumberField(
+                                      controller: controller,
+                                      label: s.countedQty,
+                                      onChanged: (_) => setState(() {}),
+                                    ),
                                   ),
-                                ),
+                                  const SizedBox(width: 16),
+                                  Flexible(
+                                    child: Text(
+                                      '${s.variance}: ${variance == null ? '-' : '${variance > 0 ? '+' : ''}${formatQty(variance)}'}',
+                                      textAlign: TextAlign.end,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: variance == null || variance == 0
+                                            ? null
+                                            : Theme.of(
+                                                context,
+                                              ).colorScheme.error,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                      ],
-                    ),
-                  ),
-                );
-              },
+                          ],
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -745,20 +850,25 @@ class _StocktakeScreenState extends State<_StocktakeScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 900),
             child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: FilledButton.icon(
-            icon: _applying
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.fact_check_outlined),
-            label: Text(s.applyStocktake,
-                maxLines: 1, overflow: TextOverflow.ellipsis),
-            style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(52)),
-            onPressed: _applying ? null : () => _apply(state),
-          ),
+              padding: const EdgeInsets.all(16),
+              child: FilledButton.icon(
+                icon: _applying
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.fact_check_outlined),
+                label: Text(
+                  s.applyStocktake,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                ),
+                onPressed: _applying ? null : () => _apply(state),
+              ),
             ),
           ),
         ),
