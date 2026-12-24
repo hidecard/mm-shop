@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../data/shop_repository.dart';
 import '../db/app_database.dart';
+import '../domain/licence.dart';
 import '../l10n/strings.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
@@ -30,7 +31,11 @@ class AppState extends ChangeNotifier {
     final database = await AppDatabase.open();
     final repo = ShopRepository(database.db, dbPath: database.path);
     await repo.seedIfEmpty();
-    final settings = await repo.getSettings();
+    var settings = await repo.getSettings();
+    if (settings.deviceCode.isEmpty) {
+      settings = settings.copyWith(deviceCode: newDeviceCode());
+      await repo.saveSettings(settings);
+    }
     return AppState(database: database, repo: repo, settings: settings);
   }
 
@@ -76,6 +81,10 @@ class AppState extends ChangeNotifier {
     }
     repo = ShopRepository(database.db, dbPath: database.path);
     settings = await repo.getSettings();
+    if (settings.deviceCode.isEmpty) {
+      settings = settings.copyWith(deviceCode: newDeviceCode());
+      await repo.saveSettings(settings);
+    }
     currentStaff = null;
     bump();
     return true;
