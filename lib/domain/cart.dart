@@ -9,6 +9,7 @@ class CartTotals {
     this.discountAmount = 0,
     this.taxable = 0,
     this.taxAmount = 0,
+    this.serviceFeeAmount = 0,
     this.total = 0,
     this.profitEstimate = 0,
   });
@@ -21,8 +22,9 @@ class CartTotals {
   /// subtotal - discountAmount.
   final int taxable;
   final int taxAmount;
+  final int serviceFeeAmount;
 
-  /// taxable + taxAmount. This is what the customer pays.
+  /// taxable + taxAmount + serviceFeeAmount. Customer pays this.
   final int total;
 
   /// taxable - cost of goods. Tax is not profit.
@@ -33,6 +35,7 @@ CartTotals calculateCart(
   List<CartLine> lines, {
   int discountAmount = 0,
   int taxPercent = 0,
+  int serviceFeePercent = 0,
 }) {
   var subtotal = 0;
   var cost = 0;
@@ -45,13 +48,16 @@ CartTotals calculateCart(
   final taxable = subtotal - discount;
   final percent = taxPercent < 0 ? 0 : taxPercent;
   final tax = (taxable * percent + 50) ~/ 100; // rounded, integer-only
+  final feePercent = serviceFeePercent < 0 ? 0 : serviceFeePercent;
+  final serviceFee = (taxable * feePercent + 50) ~/ 100;
   return CartTotals(
     subtotal: subtotal,
     discountAmount: discount,
     taxable: taxable,
     taxAmount: tax,
-    total: taxable + tax,
-    profitEstimate: taxable - cost,
+    serviceFeeAmount: serviceFee,
+    total: taxable + tax + serviceFee,
+    profitEstimate: taxable - cost + serviceFee,
   );
 }
 
