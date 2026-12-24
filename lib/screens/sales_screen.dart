@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../domain/money.dart';
 import '../models/models.dart';
+import '../services/bluetooth_printer_service.dart';
 import '../services/receipt_service.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
@@ -158,6 +159,25 @@ class _SalesScreenState extends State<SalesScreen> {
               onPressed: () => ReceiptService.printReceipt(
                   detail: detail, settings: state.settings),
             ),
+            if (state.settings.printerIp.isNotEmpty ||
+                state.settings.btPrinterMac.isNotEmpty)
+              TextButton.icon(
+                icon: const Icon(Icons.print_outlined),
+                label: Text(s.thermalPrint),
+                onPressed: () async {
+                  try {
+                    await printThermalReceipt(
+                        detail: detail, settings: state.settings);
+                    if (ctx.mounted) showSnack(ctx, s.printDone);
+                  } on StateError catch (e) {
+                    if (ctx.mounted) {
+                      showSnack(ctx, printerErrorMessage(e.message, s));
+                    }
+                  } catch (_) {
+                    if (ctx.mounted) showSnack(ctx, s.printFailed);
+                  }
+                },
+              ),
             TextButton.icon(
               icon: const Icon(Icons.share_outlined),
               label: Text(s.sharePdf),

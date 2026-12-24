@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../domain/credit.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
+import '../services/bluetooth_printer_service.dart';
 import '../services/escpos_service.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
@@ -28,6 +29,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   List<Staff> _staff = [];
   List<AuditEntry> _audit = [];
   bool _hasSample = false;
+  List<BtDevice> _btDevices = [];
+  bool _btBusy = false;
+  bool _btConnected = false;
+  bool _btScanned = false;
   int _seenRevision = -1;
 
   @override
@@ -184,6 +189,169 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _btScan(AppState state) async {
+    setState(() => _btBusy = true);
+    try {
+      final devices = await BluetoothPrinterService.pairedDevices();
+      final connected = await BluetoothPrinterService.isConnected;
+      if (!mounted) return;
+      setState(() {
+        _btDevices = devices;
+        _btConnected = connected;
+        _btScanned = true;
+      });
+      if (devices.isEmpty) showSnack(context, state.s.btNoneFound);
+    } on StateError catch (e) {
+      if (mounted) {
+        showSnack(context, printerErrorMessage(e.message, state.s));
+      }
+    } finally {
+      if (mounted) setState(() => _btBusy = false);
+    }
+  }
+
+  Future<void> _btConnect(AppState state, BtDevice device) async {
+    setState(() => _btBusy = true);
+    try {
+      await BluetoothPrinterService.connect(device.mac);
+      await state.updateSettings(state.settings.copyWith(
+        btPrinterMac: device.mac,
+        btPrinterName: device.name,
+      ));
+      if (!mounted) return;
+      setState(() => _btConnected = true);
+      showSnack(context, state.s.btConnected);
+    } on StateError catch (e) {
+      if (mounted) {
+        showSnack(context, printerErrorMessage(e.message, state.s));
+      }
+    } finally {
+      if (mounted) setState(() => _btBusy = false);
+    }
+  }
+
+  Widget _printerCard(AppState state) {
+    final s = state.s;
+    final savedMac = state.settings.btPrinterMac;
+    final savedName = state.settings.btPrinterName;
+    return SectionCard(
+      title: s.printer,
+      icon: Icons.print_outlined,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(s.bluetoothPrinter,
+              style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
+          if (!BluetoothPrinterService.isSupported)
+            Text(s.btAndroidOnly)
+          else ...[
+            Text(s.btPairedHint,
+                style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 8),
+            if (savedMac.isNotEmpty)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  _btConnected
+                      ? Icons.bluetooth_connected
+                      : Icons.bluetooth_outlined,
+                  color: _btConnected ? Colors.green : null,
+                ),
+                title: Text(savedName.isEmpty ? savedMac : savedName),
+                subtitle: Text(
+                    '${_btConnected ? s.btConnected : s.btDisconnected} · $savedMac'),
+              ),
+            OutlinedButton.icon(
+              icon: _btBusy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.bluetooth_searching),
+              label: Text(s.btScan),
+              style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48)),
+              onPressed: _btBusy ? null : () => _btScan(state),
+            ),
+            if (_btScanned && _btDevices.isEmpty) ...[
+              const SizedBox(height: 8),
+              Text(s.btNoneFound),
+            ],
+            for (final device in _btDevices)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.print_outlined),
+                title: Text(device.name),
+                subtitle: Text(device.mac),
+                trailing: device.mac == savedMac && _btConnected
+                    ? const Icon(Icons.check_circle, color: Colors.green)
+                    : TextButton(
+                        onPressed:
+                            _btBusy ? null : () => _btConnect(state, device),
+                        child: Text(s.btConnect),
+                      ),
+                onTap: _btBusy ? null : () => _btConnect(state, device),
+              ),
+            if (savedMac.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.print_outlined),
+                      label: Text(s.testPrint),
+                      style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48)),
+                      onPressed: _btBusy
+                          ? null
+                          : () async {
+                              setState(() => _btBusy = true);
+                              try {
+                                await BluetoothPrinterService.testPrint(
+                                    savedMac);
+                                if (!mounted) return;
+                                setState(() => _btConnected = true);
+                                showSnack(context, s.printDone);
+                              } on StateError catch (e) {
+                                if (mounted) {
+                                  showSnack(context,
+                                      printerErrorMessage(e.message, s));
+                                }
+                              } finally {
+                                if (mounted) {
+                                  setState(() => _btBusy = false);
+                                }
+                              }
+                            },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.bluetooth_disabled),
+                      label: Text(s.btDisconnect),
+                      style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48)),
+                      onPressed: _btBusy
+                          ? null
+                          : () async {
+                              await BluetoothPrinterService.disconnect();
+                              if (mounted) {
+                                setState(() => _btConnected = false);
+                              }
+                            },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -285,6 +453,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ),
+        _printerCard(state),
         SectionCard(
           title: s.language,
           icon: Icons.language_outlined,
@@ -477,7 +646,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               InfoRow(label: s.appName, value: const Text('Mm Shop POS')),
-              InfoRow(label: s.version, value: const Text('1.0.0')),
+              InfoRow(label: s.version, value: const Text('1.1.0')),
               Text(s.offlineNote),
             ],
           ),

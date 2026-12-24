@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/strings.dart';
 import '../state/app_state.dart';
 import 'customers_screen.dart';
 import 'dashboard_screen.dart';
@@ -60,8 +61,7 @@ class _HomeShellState extends State<HomeShell> {
                 borderRadius: BorderRadius.circular(24),
               ),
               child: Text(
-                '${state.currentStaff?.name ?? ''} · '
-                '${state.isOwner ? s.owner : s.cashier}',
+                _staffPill(state, s),
                 maxLines: 1,
                 style: const TextStyle(fontSize: 13),
               ),
@@ -113,6 +113,13 @@ class _HomeShellState extends State<HomeShell> {
 
 /// Secondary sections as a clean 2-column card grid. Screens without
 /// their own AppBar get one from the wrapper route.
+String _staffPill(AppState state, Strings s) {
+  final role = state.isOwner ? s.owner : s.cashier;
+  final name = state.currentStaff?.name.trim() ?? '';
+  if (name.isEmpty || name == role) return role;
+  return '$name · $role';
+}
+
 class _MoreScreen extends StatelessWidget {
   const _MoreScreen();
 

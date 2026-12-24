@@ -4,14 +4,20 @@ import '../domain/money.dart';
 import '../models/models.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
+import 'customers_screen.dart';
 import 'expenses_screen.dart';
+import 'pos_screen.dart';
+import 'products_screen.dart';
+import 'stock_screen.dart';
 
 class _DashData {
   final DashboardData data;
   final List<Product> lowStock;
   final List<Product> expiring;
   final bool hasSample;
-  const _DashData(this.data, this.lowStock, this.expiring, this.hasSample);
+  final List<int> last7;
+  const _DashData(
+      this.data, this.lowStock, this.expiring, this.hasSample, this.last7);
 }
 
 class DashboardScreen extends StatefulWidget {
@@ -31,12 +37,117 @@ class _DashboardScreenState extends State<DashboardScreen> {
       state.repo.lowStock(),
       state.repo.expiringSoon(30),
       state.repo.hasSampleData(),
+      state.repo.last7DaysSales(),
     ]);
     return _DashData(
       results[0] as DashboardData,
       results[1] as List<Product>,
       results[2] as List<Product>,
       results[3] as bool,
+      results[4] as List<int>,
+    );
+  }
+
+  Widget _heroCard(AppState state, _DashData d, String label) {
+    final s = state.s;
+    final scheme = Theme.of(context).colorScheme;
+    final maxV = d.last7.fold<int>(0, (a, b) => a > b ? a : b);
+    return Card(
+      color: scheme.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(s.todaySales,
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: scheme.onPrimaryContainer)),
+            const SizedBox(height: 4),
+            Text(formatMmk(d.data.todaySales, label),
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: scheme.onPrimaryContainer)),
+            Text('${s.saleCount}: ${formatQty(d.data.todayCount)}',
+                style: TextStyle(color: scheme.onPrimaryContainer)),
+            const SizedBox(height: 16),
+            Text(s.last7Days,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: scheme.onPrimaryContainer)),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 72,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < d.last7.length; i++)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Container(
+                              height: maxV == 0
+                                  ? 4
+                                  : 8 + 48.0 * d.last7[i] / maxV,
+                              decoration: BoxDecoration(
+                                color: i == d.last7.length - 1
+                                    ? scheme.primary
+                                    : scheme.primary.withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                                '${DateTime.now().subtract(Duration(days: 6 - i)).day}',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                        color: scheme.onPrimaryContainer)),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _quickActions(AppState state) {
+    final s = state.s;
+    final actions = <(IconData, String, Widget)>[
+      (Icons.point_of_sale, s.newSale, const PosScreen()),
+      (Icons.add_box_outlined, s.addProduct, const ProductsScreen()),
+      (Icons.payments_outlined, s.expenses, const ExpensesScreen()),
+      (Icons.fact_check_outlined, s.stocktake, const StockScreen()),
+      (Icons.people_outline, s.customers, const CustomersScreen()),
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final a in actions)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: FilledButton.tonalIcon(
+                  icon: Icon(a.$1),
+                  label: Text(a.$2),
+                  style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 48)),
+                  onPressed: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => a.$3)),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -139,6 +250,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         : null,
                   ),
                 ),
+              _heroCard(state, d, label),
+              _quickActions(state),
               GridView.count(
                 crossAxisCount: columns,
                 shrinkWrap: true,
@@ -147,8 +260,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
                 children: [
-                  _statCard(s.todaySales, formatMmk(data.todaySales, label),
-                      Icons.point_of_sale),
                   if (state.isOwner)
                     _statCard(s.profit, formatMmk(data.todayProfit, label),
                         Icons.trending_up),
@@ -199,6 +310,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         children: d.lowStock
                             .map((p) => ListTile(
                                   contentPadding: EdgeInsets.zero,
+                                  onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                          builder: (_) =>
+                                              const StockScreen())),
                                   title: Text(p.name),
                                   subtitle: Text(
                                       '${s.stockQty}: ${formatQty(p.stockBaseQty)} ${p.baseUnit}'),

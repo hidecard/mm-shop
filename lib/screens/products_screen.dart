@@ -247,6 +247,25 @@ class _ProductsScreenState extends State<ProductsScreen> {
     state.bump();
   }
 
+  bool _expirySoon(Product p) {
+    final d = DateTime.tryParse(p.expiryDate ?? '');
+    if (d == null) return false;
+    return d.isBefore(DateTime.now().add(const Duration(days: 30)));
+  }
+
+  Widget _badge(BuildContext context, String text, Color bg) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+          color: bg, borderRadius: BorderRadius.circular(20)),
+      child: Text(text,
+          style: Theme.of(context)
+              .textTheme
+              .bodySmall
+              ?.copyWith(fontWeight: FontWeight.bold)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -449,18 +468,39 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                                         : FontWeight.normal,
                                                   ),
                                                 ),
-                                                if (p.expiryDate != null)
-                                                  Padding(
-                                                    padding:
-                                                        const EdgeInsets.only(
-                                                            top: 2),
-                                                    child: Text(
-                                                      '${s.expiryDate}: ${p.expiryDate}',
-                                                      style: TextStyle(
-                                                          color: scheme.error,
-                                                          fontSize: 13),
+                                                const SizedBox(height: 6),
+                                                Wrap(
+                                                  spacing: 6,
+                                                  runSpacing: 6,
+                                                  children: [
+                                                    _badge(
+                                                      context,
+                                                      p.stockBaseQty <= 0
+                                                          ? s.outOfStock
+                                                          : low
+                                                              ? s.lowStock
+                                                              : s.inStock,
+                                                      p.stockBaseQty <= 0
+                                                          ? scheme
+                                                              .errorContainer
+                                                          : low
+                                                              ? scheme
+                                                                  .tertiaryContainer
+                                                              : scheme
+                                                                  .secondaryContainer,
                                                     ),
-                                                  ),
+                                                    if (p.expiryDate != null)
+                                                      _badge(
+                                                        context,
+                                                        '${s.expiryDate}: ${p.expiryDate}',
+                                                        _expirySoon(p)
+                                                            ? scheme
+                                                                .errorContainer
+                                                            : scheme
+                                                                .surfaceContainerHighest,
+                                                      ),
+                                                  ],
+                                                ),
                                               ],
                                             ),
                                           ),

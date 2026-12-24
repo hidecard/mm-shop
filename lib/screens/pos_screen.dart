@@ -8,7 +8,7 @@ import '../domain/money.dart';
 import '../l10n/strings.dart';
 import '../domain/payments.dart';
 import '../models/models.dart';
-import '../services/escpos_service.dart';
+import '../services/bluetooth_printer_service.dart';
 import '../services/receipt_service.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
@@ -493,15 +493,20 @@ class _PosScreenState extends State<PosScreen> {
               onPressed: () => ReceiptService.printReceipt(
                   detail: detail, settings: state.settings),
             ),
-            if (state.settings.printerIp.isNotEmpty)
+            if (state.settings.printerIp.isNotEmpty ||
+                state.settings.btPrinterMac.isNotEmpty)
               TextButton.icon(
                 icon: const Icon(Icons.print_outlined),
                 label: Text(s.thermalPrint),
                 onPressed: () async {
                   try {
-                    await EscPosService.printReceiptNetwork(
+                    await printThermalReceipt(
                         detail: detail, settings: state.settings);
                     if (ctx.mounted) showSnack(ctx, s.printDone);
+                  } on StateError catch (e) {
+                    if (ctx.mounted) {
+                      showSnack(ctx, printerErrorMessage(e.message, s));
+                    }
                   } catch (_) {
                     if (ctx.mounted) showSnack(ctx, s.printFailed);
                   }
@@ -536,16 +541,31 @@ class _PosScreenState extends State<PosScreen> {
 
   Widget _paymentChips(
       Strings s, PaymentMethod selected, ValueChanged<PaymentMethod> onPick) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: PaymentMethod.values
-          .map((m) => ChoiceChip(
-                label: Text(m.label(s.en)),
-                selected: selected == m,
-                onSelected: (_) => onPick(m),
-              ))
-          .toList(),
+    final icons = <PaymentMethod, IconData>{
+      PaymentMethod.cash: Icons.payments_outlined,
+      PaymentMethod.kbzPay: Icons.phone_android_outlined,
+      PaymentMethod.wavePay: Icons.phone_android_outlined,
+      PaymentMethod.cbPay: Icons.phone_android_outlined,
+      PaymentMethod.credit: Icons.handshake_outlined,
+    };
+    return GridView.count(
+      crossAxisCount: 3,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      mainAxisSpacing: 8,
+      crossAxisSpacing: 8,
+      childAspectRatio: 1.7,
+      children: [
+        for (final m in PaymentMethod.values)
+          ChoiceChip(
+            showCheckmark: false,
+            avatar: Icon(icons[m], size: 18),
+            label: Text(m.label(s.en),
+                maxLines: 1, overflow: TextOverflow.ellipsis),
+            selected: selected == m,
+            onSelected: (_) => onPick(m),
+          ),
+      ],
     );
   }
 
@@ -994,14 +1014,32 @@ class _PosScreenState extends State<PosScreen> {
                                           color: Theme.of(context)
                                               .colorScheme
                                               .primary)),
-                              Text(
-                                '${formatQty(p.stockBaseQty)} ${p.baseUnit}',
-                                style: TextStyle(
-                                  color: low
-                                      ? Theme.of(context).colorScheme.error
-                                      : null,
-                                  fontWeight:
-                                      low ? FontWeight.bold : FontWeight.normal,
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: p.stockBaseQty <= 0
+                                      ? Theme.of(context)
+                                          .colorScheme
+                                          .errorContainer
+                                      : low
+                                          ? Theme.of(context)
+                                              .colorScheme
+                                              .tertiaryContainer
+                                          : Theme.of(context)
+                                              .colorScheme
+                                              .secondaryContainer,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  p.stockBaseQty <= 0
+                                      ? s.outOfStock
+                                      : '${formatQty(p.stockBaseQty)} ${p.baseUnit}',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                          fontWeight: FontWeight.bold),
                                 ),
                               ),
                               if (p.isSample) ...[
