@@ -462,9 +462,31 @@ class ShopRepository {
       receiptHeader: map['receipt_header'] ?? '',
       receiptFooter: map['receipt_footer'] ?? defaults.receiptFooter,
       taxPercent: int.tryParse(map['tax_percent'] ?? '') ?? 0,
+      serviceFeePercent: int.tryParse(map['service_fee_percent'] ?? '') ?? 0,
+      featureDiscount: map['feature_discount'] != '0',
+      featureTax: map['feature_tax'] != '0',
+      featureServiceFee: map['feature_service_fee'] == '1',
+      featureCustomer: map['feature_customer'] != '0',
+      featureSupplier: map['feature_supplier'] != '0',
+      featureCategory: map['feature_category'] != '0',
+      featureUnit: map['feature_unit'] != '0',
+      featureLabel: map['feature_label'] != '0',
+      featureExpiry: map['feature_expiry'] != '0',
+      barcodeScanner: map['barcode_scanner'] != '0',
+      tableMode: map['table_mode'] == '1',
+      tableCount: int.tryParse(map['table_count'] ?? '') ?? 10,
+      themeColor: int.tryParse(map['theme_color'] ?? '') ?? 0xFF00796B,
+      printPaperMm: int.tryParse(map['print_paper_mm'] ?? '') ?? 80,
+      printFontScale: int.tryParse(map['print_font_scale'] ?? '') ?? 100,
+      printLineSpacing: int.tryParse(map['print_line_spacing'] ?? '') ?? 100,
+      printPaperSpacing: int.tryParse(map['print_paper_spacing'] ?? '') ?? 0,
+      printCutPaper: map['print_cut_paper'] != '0',
+      printLogoText: map['print_logo_text'] ?? '',
+      labelText: map['label_text'] ?? '',
       currencyLabel: map['currency_label'] ?? defaults.currencyLabel,
       language: map['language'] ?? defaults.language,
       licenceKey: map['licence_key'] ?? '',
+      deviceCode: map['device_code'] ?? '',
       printerIp: map['printer_ip'] ?? '',
       btPrinterMac: map['bt_printer_mac'] ?? '',
       btPrinterName: map['bt_printer_name'] ?? '',
@@ -482,9 +504,31 @@ class ShopRepository {
       'receipt_header': s.receiptHeader,
       'receipt_footer': s.receiptFooter,
       'tax_percent': s.taxPercent.toString(),
+      'service_fee_percent': s.serviceFeePercent.toString(),
+      'feature_discount': s.featureDiscount ? '1' : '0',
+      'feature_tax': s.featureTax ? '1' : '0',
+      'feature_service_fee': s.featureServiceFee ? '1' : '0',
+      'feature_customer': s.featureCustomer ? '1' : '0',
+      'feature_supplier': s.featureSupplier ? '1' : '0',
+      'feature_category': s.featureCategory ? '1' : '0',
+      'feature_unit': s.featureUnit ? '1' : '0',
+      'feature_label': s.featureLabel ? '1' : '0',
+      'feature_expiry': s.featureExpiry ? '1' : '0',
+      'barcode_scanner': s.barcodeScanner ? '1' : '0',
+      'table_mode': s.tableMode ? '1' : '0',
+      'table_count': s.tableCount.toString(),
+      'theme_color': s.themeColor.toString(),
+      'print_paper_mm': s.printPaperMm.toString(),
+      'print_font_scale': s.printFontScale.toString(),
+      'print_line_spacing': s.printLineSpacing.toString(),
+      'print_paper_spacing': s.printPaperSpacing.toString(),
+      'print_cut_paper': s.printCutPaper ? '1' : '0',
+      'print_logo_text': s.printLogoText,
+      'label_text': s.labelText,
       'currency_label': s.currencyLabel,
       'language': s.language,
       'licence_key': s.licenceKey,
+      'device_code': s.deviceCode,
       'printer_ip': s.printerIp,
       'bt_printer_mac': s.btPrinterMac,
       'bt_printer_name': s.btPrinterName,
@@ -894,12 +938,20 @@ class ShopRepository {
     });
   }
 
-  Future<List<Purchase>> listPurchases({int limit = 100}) async {
-    final rows = await db.query(
-      'purchases',
-      orderBy: 'created_at DESC, id DESC',
-      limit: limit,
-    );
+  Future<List<Purchase>> listPurchases(
+      {DateTime? from, DateTime? to, int limit = 500}) async {
+    final where = <String>[];
+    final args = <Object?>[];
+    if (from != null) { where.add('created_at >= ?'); args.add(from.toIso8601String()); }
+    if (to != null) {
+      final end = _rangeEndExclusive(to);
+      where.add(end == to ? 'created_at <= ?' : 'created_at < ?');
+      args.add(end.toIso8601String());
+    }
+    final rows = await db.query('purchases',
+        where: where.isEmpty ? null : where.join(' AND '),
+        whereArgs: args.isEmpty ? null : args,
+        orderBy: 'created_at DESC, id DESC', limit: limit);
     return rows.map(Purchase.fromMap).toList();
   }
 
@@ -1114,6 +1166,7 @@ class ShopRepository {
     required List<CartLine> lines,
     int discountAmount = 0,
     int taxPercent = 0,
+    int serviceFeePercent = 0,
     required PaymentMethod paymentMethod,
     required int paidAmount,
     int? customerId,
@@ -1141,6 +1194,7 @@ class ShopRepository {
       lines,
       discountAmount: discountAmount,
       taxPercent: taxPercent,
+      serviceFeePercent: serviceFeePercent,
     );
 
     // Resolve the tender into the sale's method/paid/change, the credit
@@ -1263,6 +1317,7 @@ class ShopRepository {
         'subtotal': totals.subtotal,
         'discount_amount': totals.discountAmount,
         'tax_amount': totals.taxAmount,
+        'service_fee_amount': totals.serviceFeeAmount,
         'total': totals.total,
         'paid_amount': paid,
         'change_amount': change,
@@ -1973,6 +2028,7 @@ class ShopRepository {
     String note = '',
     PaymentMethod paymentMethod = PaymentMethod.cash,
     required String actor,
+    DateTime? createdAt,
   }) async {
     if (category.trim().isEmpty) {
       throw ArgumentError('Expense category is required');
@@ -1988,7 +2044,7 @@ class ShopRepository {
         'payment_method': paymentMethod.dbValue,
         'actor': actor,
         'is_sample': 0,
-        'created_at': _nowIso(),
+        'created_at': (createdAt ?? DateTime.now()).toIso8601String(),
       });
       await _log(txn, 'expense_add', '$category $amount', actor);
       return id;
@@ -2000,7 +2056,8 @@ class ShopRepository {
   Future<List<Expense>> listExpenses({
     DateTime? from,
     DateTime? to,
-    int limit = 200,
+    String? category,
+    int limit = 500,
   }) async {
     final where = <String>[];
     final args = <Object?>[];
@@ -2017,6 +2074,10 @@ class ShopRepository {
         where.add('created_at < ?');
         args.add(end.toIso8601String());
       }
+    }
+    if (category != null && category.isNotEmpty) {
+      where.add('category = ?');
+      args.add(category);
     }
     final rows = await db.query(
       'expenses',
@@ -2348,6 +2409,315 @@ class ShopRepository {
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
       await _log(txn, 'sample_clear', 'နမူနာ အချက်အလက် ဖျက်ပြီး', actor);
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // v1.3 SAS-parity catalog / ledger / report queries
+  // -------------------------------------------------------------------------
+
+  Future<List<CategorySummary>> categorySummaries() async {
+    final rows = await db.rawQuery(
+      'SELECT c.*, COUNT(p.id) AS pc, COALESCE(SUM(CASE WHEN '
+      'p.stock_base_qty > 0 THEN p.stock_base_qty * p.cost_price ELSE 0 END),0) AS sv '
+      'FROM categories c LEFT JOIN products p ON p.category_id = c.id '
+      'AND p.is_active = 1 GROUP BY c.id ORDER BY c.sort_order ASC, c.name ASC');
+    return rows.map((r) => CategorySummary(
+        category: Category.fromMap(r),
+        productCount: _sumInt([r], 'pc'),
+        stockValue: _sumInt([r], 'sv'))).toList();
+  }
+
+  Future<List<UnitSummary>> unitSummaries() async {
+    final base = await db.rawQuery(
+      "SELECT base_unit AS name, COUNT(*) AS c FROM products "
+      "WHERE is_active = 1 GROUP BY base_unit");
+    final pack = await db.rawQuery(
+      'SELECT u.name AS name, COUNT(DISTINCT u.product_id) AS c, '
+      'GROUP_CONCAT(DISTINCT u.factor || \' \' || p.base_unit) AS note '
+      'FROM product_units u JOIN products p ON p.id = u.product_id '
+      'WHERE p.is_active = 1 GROUP BY u.name');
+    final map = <String, UnitSummary>{};
+    for (final r in base) {
+      final name = (r['name'] ?? '').toString();
+      map[name] = UnitSummary(name: name, itemCount: _sumInt([r], 'c'),
+          conversionNote: 'base');
+    }
+    for (final r in pack) {
+      final name = (r['name'] ?? '').toString();
+      final note = '1 $name = ${r['note'] ?? ''}';
+      final old = map[name];
+      map[name] = UnitSummary(name: name,
+          itemCount: (old?.itemCount ?? 0) + _sumInt([r], 'c'),
+          conversionNote: old == null ? note : '${old.conversionNote}; $note');
+    }
+    final list = map.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+    return list;
+  }
+
+  Future<List<Product>> expiryList() async {
+    final rows = await db.query('products',
+        where: 'is_active = 1',
+        orderBy: 'expiry_date IS NULL ASC, expiry_date ASC, name ASC');
+    return rows.map(Product.fromMap).toList();
+  }
+
+  Future<List<PersonBalance>> receivables() async {
+    final rows = await db.rawQuery(
+      'SELECT c.id, c.name, c.phone, COALESCE(SUM(l.amount),0) AS amt, '
+      'COUNT(l.id) AS c FROM customers c JOIN credit_ledger l '
+      'ON l.customer_id = c.id GROUP BY c.id HAVING amt > 0 ORDER BY amt DESC');
+    return rows.map((r) => PersonBalance(id: _sumInt([r], 'id'),
+        name: (r['name'] ?? '').toString(), phone: (r['phone'] ?? '').toString(),
+        amount: _sumInt([r], 'amt'), itemCount: _sumInt([r], 'c'))).toList();
+  }
+
+  Future<List<PersonBalance>> payables() async {
+    final rows = await db.rawQuery(
+      'SELECT s.id, s.name, s.phone, COALESCE(SUM(l.amount),0) AS amt, '
+      'COUNT(l.id) AS c FROM suppliers s JOIN supplier_ledger l '
+      'ON l.supplier_id = s.id GROUP BY s.id HAVING amt > 0 ORDER BY amt DESC');
+    return rows.map((r) => PersonBalance(id: _sumInt([r], 'id'),
+        name: (r['name'] ?? '').toString(), phone: (r['phone'] ?? '').toString(),
+        amount: _sumInt([r], 'amt'), itemCount: _sumInt([r], 'c'))).toList();
+  }
+
+  Future<List<DailyTotal>> _dailyTotals(
+      String table, String extraWhere, int year, int month) async {
+    final from = DateTime(year, month, 1);
+    final to = DateTime(year, month + 1, 1);
+    final rows = await db.rawQuery(
+      'SELECT date(created_at) AS d, COALESCE(SUM(total),0) AS v, '
+      'COUNT(*) AS c FROM $table WHERE created_at >= ? AND created_at < ? '
+      '$extraWhere GROUP BY d ORDER BY d ASC',
+      [from.toIso8601String(), to.toIso8601String()]);
+    final byDay = <int, DailyTotal>{};
+    for (final r in rows) {
+      final d = DateTime.tryParse((r['d'] ?? '').toString());
+      if (d != null) {
+        byDay[d.day] = DailyTotal(day: d, total: _sumInt([r], 'v'),
+            count: _sumInt([r], 'c'));
+      }
+    }
+    final days = DateTime(year, month + 1, 0).day;
+    return [for (var i = 1; i <= days; i++)
+      byDay[i] ?? DailyTotal(day: DateTime(year, month, i))];
+  }
+
+  Future<List<DailyTotal>> dailySalesTotals(int year, int month) =>
+      _dailyTotals('sales', "AND status = 'completed'", year, month);
+
+  Future<List<DailyTotal>> dailyPurchaseTotals(int year, int month) =>
+      _dailyTotals('purchases', '', year, month);
+
+  Future<List<String>> expenseCategories() async {
+    final rows = await db.rawQuery(
+        'SELECT DISTINCT category FROM expenses ORDER BY category ASC');
+    return rows.map((r) => (r['category'] ?? '').toString())
+        .where((c) => c.isNotEmpty).toList();
+  }
+
+  Future<int> addStaffExpense({required String staffName, required int amount,
+      String note = '', required String actor, DateTime? createdAt}) async {
+    if (staffName.trim().isEmpty) throw ArgumentError('Staff name required');
+    if (amount <= 0) throw ArgumentError('Amount must be positive');
+    return db.transaction((txn) async {
+      final id = await txn.insert('staff_expenses', {
+        'staff_name': staffName.trim(), 'amount': amount, 'note': note,
+        'actor': actor,
+        'created_at': (createdAt ?? DateTime.now()).toIso8601String(),
+      });
+      await _log(txn, 'staff_expense_add', '$staffName $amount', actor);
+      return id;
+    });
+  }
+
+  Future<List<StaffExpense>> staffExpenses(
+      {String? staffName, DateTime? from, DateTime? to}) async {
+    final where = <String>[]; final args = <Object?>[];
+    if (staffName != null && staffName.isNotEmpty) {
+      where.add('staff_name = ?'); args.add(staffName);
+    }
+    if (from != null) { where.add('created_at >= ?'); args.add(from.toIso8601String()); }
+    if (to != null) {
+      final end = _rangeEndExclusive(to);
+      where.add(end == to ? 'created_at <= ?' : 'created_at < ?');
+      args.add(end.toIso8601String());
+    }
+    final rows = await db.query('staff_expenses',
+        where: where.isEmpty ? null : where.join(' AND '),
+        whereArgs: args.isEmpty ? null : args,
+        orderBy: 'created_at DESC, id DESC');
+    return rows.map(StaffExpense.fromMap).toList();
+  }
+
+  Future<void> deleteStaffExpense(int id, {required String actor}) async {
+    await db.transaction((txn) async {
+      await txn.delete('staff_expenses', where: 'id = ?', whereArgs: [id]);
+      await _log(txn, 'staff_expense_delete', 'id=$id', actor);
+    });
+  }
+
+  (String, List<Object?>) _range(DateTime? from, DateTime? to,
+      [String col = 'created_at']) {
+    final where = <String>[]; final args = <Object?>[];
+    if (from != null) { where.add('$col >= ?'); args.add(from.toIso8601String()); }
+    if (to != null) {
+      final end = _rangeEndExclusive(to);
+      where.add(end == to ? '$col <= ?' : '$col < ?');
+      args.add(end.toIso8601String());
+    }
+    return (where.isEmpty ? '' : 'AND ${where.join(' AND ')}', args);
+  }
+
+  Future<List<BreakdownRow>> _breakdown(String sql, List<Object?> args) async {
+    final rows = await db.rawQuery(sql, args);
+    return rows.map((r) => BreakdownRow(
+        label: (r['label'] ?? '').toString(),
+        value: _sumInt([r], 'v'), count: _sumInt([r], 'c'))).toList();
+  }
+
+  Future<List<int>> _last7(String table, String extra) async {
+    final today = DateTime.now();
+    final start = DateTime(today.year, today.month, today.day)
+        .subtract(const Duration(days: 6));
+    final rows = await db.rawQuery(
+      'SELECT date(created_at) AS d, COALESCE(SUM(total),0) AS v '
+      'FROM $table WHERE created_at >= ? $extra GROUP BY d',
+      [start.toIso8601String()]);
+    final map = <String, int>{
+      for (final r in rows) (r['d'] ?? '').toString(): _sumInt([r], 'v')};
+    return [for (var i = 0; i < 7; i++)
+      map[_dateOnly(start.add(Duration(days: i)))] ?? 0];
+  }
+
+  Future<SalesBreakdown> salesBreakdown({DateTime? from, DateTime? to}) async {
+    final (w, a) = _range(from, to, 's.created_at');
+    final item = 'FROM sale_items i JOIN sales s ON s.id = i.sale_id '
+        "WHERE s.status = 'completed' $w";
+    return SalesBreakdown(
+      last7: await _last7('sales', "AND status = 'completed'"),
+      byProductValue: await _breakdown(
+          'SELECT i.product_name AS label, SUM(i.line_total) AS v, '
+          'COUNT(DISTINCT i.sale_id) AS c $item GROUP BY i.product_id, '
+          'i.product_name ORDER BY v DESC', a),
+      byProductQty: await _breakdown(
+          'SELECT i.product_name AS label, SUM(i.qty * i.unit_factor) AS v, '
+          'COUNT(DISTINCT i.sale_id) AS c $item GROUP BY i.product_id, '
+          'i.product_name ORDER BY v DESC', a),
+      byProductProfit: await _breakdown(
+          'SELECT i.product_name AS label, SUM(i.line_total - '
+          'i.qty * i.unit_factor * i.cost_price) AS v, '
+          'COUNT(DISTINCT i.sale_id) AS c $item GROUP BY i.product_id, '
+          'i.product_name ORDER BY v DESC', a),
+      byCustomerValue: await _breakdown(
+          "SELECT CASE WHEN s.customer_name = '' THEN 'Walk-in' "
+          'ELSE s.customer_name END AS label, SUM(s.total) AS v, '
+          "COUNT(*) AS c FROM sales s WHERE s.status = 'completed' $w "
+          'GROUP BY label ORDER BY v DESC', a),
+      byCustomerCount: await _breakdown(
+          "SELECT CASE WHEN s.customer_name = '' THEN 'Walk-in' "
+          'ELSE s.customer_name END AS label, COUNT(*) AS v, '
+          "COUNT(*) AS c FROM sales s WHERE s.status = 'completed' $w "
+          'GROUP BY label ORDER BY v DESC', a),
+      byDay: await _breakdown(
+          'SELECT date(s.created_at) AS label, SUM(s.total) AS v, '
+          "COUNT(*) AS c FROM sales s WHERE s.status = 'completed' $w "
+          'GROUP BY label ORDER BY label DESC', a),
+      byMonth: await _breakdown(
+          "SELECT strftime('%Y-%m', s.created_at) AS label, "
+          "SUM(s.total) AS v, COUNT(*) AS c FROM sales s "
+          "WHERE s.status = 'completed' $w GROUP BY label ORDER BY label DESC", a),
+      byYear: await _breakdown(
+          "SELECT strftime('%Y', s.created_at) AS label, SUM(s.total) AS v, "
+          "COUNT(*) AS c FROM sales s WHERE s.status = 'completed' $w "
+          'GROUP BY label ORDER BY label DESC', a),
+    );
+  }
+
+  Future<PurchaseBreakdown> purchaseBreakdown(
+      {DateTime? from, DateTime? to}) async {
+    final (w, a) = _range(from, to, 'p.created_at');
+    final item = 'FROM purchase_items i JOIN purchases p '
+        'ON p.id = i.purchase_id WHERE 1 = 1 $w';
+    return PurchaseBreakdown(
+      last7: await _last7('purchases', ''),
+      byProductValue: await _breakdown(
+          'SELECT i.product_name AS label, SUM(i.line_total) AS v, '
+          'COUNT(DISTINCT i.purchase_id) AS c $item GROUP BY i.product_id, '
+          'i.product_name ORDER BY v DESC', a),
+      byProductQty: await _breakdown(
+          'SELECT i.product_name AS label, SUM(i.qty_base) AS v, '
+          'COUNT(DISTINCT i.purchase_id) AS c $item GROUP BY i.product_id, '
+          'i.product_name ORDER BY v DESC', a),
+      bySupplierValue: await _breakdown(
+          "SELECT CASE WHEN p.supplier_name = '' THEN '-' "
+          'ELSE p.supplier_name END AS label, SUM(p.total) AS v, '
+          'COUNT(*) AS c FROM purchases p WHERE 1 = 1 $w '
+          'GROUP BY label ORDER BY v DESC', a),
+      bySupplierCount: await _breakdown(
+          "SELECT CASE WHEN p.supplier_name = '' THEN '-' "
+          'ELSE p.supplier_name END AS label, COUNT(*) AS v, '
+          'COUNT(*) AS c FROM purchases p WHERE 1 = 1 $w '
+          'GROUP BY label ORDER BY v DESC', a),
+    );
+  }
+
+  /// See [ProfitReport] for formulas. [actor] filters sales only;
+  /// purchases/expenses/staff expenses are shop-wide in the range.
+  Future<ProfitReport> profitReport(
+      {DateTime? from, DateTime? to, String? actor}) async {
+    final (w, a) = _range(from, to);
+    final actorW = (actor == null || actor.isEmpty) ? '' : 'AND actor = ?';
+    final actorA = (actor == null || actor.isEmpty) ? <Object?>[] : [actor];
+    Future<int> sum(String sql, List<Object?> args) async =>
+        _sumInt(await db.rawQuery(sql, args), 'v');
+    final sales = await sum(
+        "SELECT COALESCE(SUM(total),0) AS v FROM sales "
+        "WHERE status = 'completed' $w $actorW", [...a, ...actorA]);
+    final discount = await sum(
+        "SELECT COALESCE(SUM(discount_amount),0) AS v FROM sales "
+        "WHERE status = 'completed' $w $actorW", [...a, ...actorA]);
+    final fee = await sum(
+        "SELECT COALESCE(SUM(service_fee_amount),0) AS v FROM sales "
+        "WHERE status = 'completed' $w $actorW", [...a, ...actorA]);
+    final profitEst = await sum(
+        "SELECT COALESCE(SUM(profit_estimate),0) AS v FROM sales "
+        "WHERE status = 'completed' $w $actorW", [...a, ...actorA]);
+    final purchases = await sum(
+        'SELECT COALESCE(SUM(total),0) AS v FROM purchases WHERE 1 = 1 $w', a);
+    final expenses = await sum(
+        'SELECT COALESCE(SUM(amount),0) AS v FROM expenses WHERE 1 = 1 $w', a);
+    final staffExp = await sum(
+        'SELECT COALESCE(SUM(amount),0) AS v FROM staff_expenses '
+        'WHERE 1 = 1 $w', a);
+    final recv = (await receivables()).fold(0, (s, e) => s + e.amount);
+    final pay = (await payables()).fold(0, (s, e) => s + e.amount);
+    // profit_estimate = (subtotal - discount - cost) + serviceFee
+    final gross1 = profitEst + discount - fee;
+    final gross2 = gross1 - discount;
+    final gross3 = gross2 - expenses - staffExp;
+    return ProfitReport(
+      totalSales: sales, totalPurchases: purchases, receivables: recv,
+      payables: pay, discount: discount, serviceFee: fee,
+      expenses: expenses, staffExpenses: staffExp, grossProfit1: gross1,
+      grossProfit2: gross2, grossProfit3: gross3, netProfit: gross3 + fee);
+  }
+
+  /// Wipe all business data, keep staff/settings/categories. Owner PIN
+  /// is verified by the caller before invoking.
+  Future<void> wipeAllData({required String actor}) async {
+    await db.transaction((txn) async {
+      for (final table in [
+        'sale_payments', 'sale_items', 'sales', 'credit_ledger',
+        'supplier_ledger', 'purchase_items', 'purchases',
+        'stock_movements', 'product_units', 'products', 'customers',
+        'suppliers', 'expenses', 'staff_expenses', 'cash_movements',
+        'held_carts',
+      ]) {
+        await txn.delete(table);
+      }
+      await _log(txn, 'wipe_data', 'all business data wiped', actor);
     });
   }
 }
