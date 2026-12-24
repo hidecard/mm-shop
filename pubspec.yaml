@@ -1,7 +1,7 @@
 name: mm_shop
 description: "Mm Shop - a fully offline point-of-sale, inventory and credit-ledger app for small shops in Myanmar. No cloud, no account, lifetime use."
 publish_to: "none"
-version: 1.0.1+2
+version: 1.1.0+3
 
 environment:
   sdk: ^3.9.2
@@ -22,6 +22,8 @@ dependencies:
   crypto: ^3.0.6
   barcode: ^2.2.4
   image: 4.5.4
+  print_bluetooth_thermal: 1.2.1
+  permission_handler: ^11.3.1
 
 dev_dependencies:
   flutter_test:
