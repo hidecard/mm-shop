@@ -39,7 +39,8 @@ class _ScannerScreenState extends State<ScannerScreen> {
     final s = AppScope.of(context).s;
     return Scaffold(
       appBar: AppBar(
-        title: Text(s.scanBarcode),
+        title: Text(s.scanBarcode,
+            maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
             tooltip: s.torch,
@@ -54,18 +55,23 @@ class _ScannerScreenState extends State<ScannerScreen> {
       body: MobileScanner(
         controller: _controller,
         onDetect: _onDetect,
+        // Scrollable + width-capped so the message fits landscape
+        // (~360dp tall), large text, and wide desktop windows alike.
         errorBuilder: (context, error) => Center(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.no_photography_outlined, size: 56),
-                const SizedBox(height: 12),
-                Text(s.cameraPermission, textAlign: TextAlign.center),
-                const SizedBox(height: 8),
-                Text('$error', textAlign: TextAlign.center),
-              ],
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.no_photography_outlined, size: 56),
+                  const SizedBox(height: 12),
+                  Text(s.cameraPermission, textAlign: TextAlign.center),
+                  const SizedBox(height: 8),
+                  Text('$error', textAlign: TextAlign.center),
+                ],
+              ),
             ),
           ),
         ),

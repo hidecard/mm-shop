@@ -6,6 +6,23 @@ import '../models/models.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 
+/// Small inset on compact screens so dialogs stay usable at 320dp
+/// (the default 40dp inset leaves only ~192dp of content there).
+EdgeInsets _dialogInset(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 400
+        ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
+        : const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
+
+/// Caps a trailing amount so a long MMK value can never push the
+/// title out of the row; it scales down instead of overflowing.
+Widget _moneyCap(Widget child, [double maxWidth = 140]) => ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerRight,
+          child: child),
+    );
+
 class CustomersScreen extends StatefulWidget {
   const CustomersScreen({super.key});
 
@@ -72,9 +89,10 @@ class _CustomersScreenState extends State<CustomersScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        insetPadding: _dialogInset(ctx),
         title: Text(existing == null ? s.addCustomer : s.edit),
-        content: SizedBox(
-          width: 420,
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -143,10 +161,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        insetPadding: _dialogInset(ctx),
         title: Text(repay ? s.repay : s.takeCredit),
-        content: SizedBox(
-          width: 420,
-          child: Column(
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: SingleChildScrollView(
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
@@ -158,6 +178,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                   controller: note,
                   decoration: InputDecoration(labelText: s.note)),
             ],
+            ),
           ),
         ),
         actions: [
@@ -195,9 +216,11 @@ class _CustomersScreenState extends State<CustomersScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(customer.name),
-        content: SizedBox(
-          width: 480,
+        insetPadding: _dialogInset(ctx),
+        title: Text(customer.name,
+            maxLines: 1, overflow: TextOverflow.ellipsis),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -207,26 +230,28 @@ class _CustomersScreenState extends State<CustomersScreen> {
                   ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.phone_outlined),
-                      title: Text(customer.phone)),
+                      title: Text(customer.phone,
+                          maxLines: 1, overflow: TextOverflow.ellipsis)),
                 if (customer.address.isNotEmpty)
                   ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.place_outlined),
-                      title: Text(customer.address)),
+                      title: Text(customer.address,
+                          maxLines: 2, overflow: TextOverflow.ellipsis)),
                 InfoRow(
                     label: s.balance,
                     bold: true,
-                    value: MoneyText(balance,
-                        label: state.settings.currencyLabel)),
+                    value: _moneyCap(MoneyText(balance,
+                        label: state.settings.currencyLabel))),
                 if (customer.creditLimit > 0)
                   InfoRow(
                       label: s.creditLimit,
-                      value: MoneyText(customer.creditLimit,
-                          label: state.settings.currencyLabel)),
+                      value: _moneyCap(MoneyText(customer.creditLimit,
+                          label: state.settings.currencyLabel))),
                 InfoRow(
                     label: s.loyaltyPoints,
-                    value: Text(
-                        '${formatQty(customer.points)} ${s.points}')),
+                    value: _moneyCap(Text(
+                        '${formatQty(customer.points)} ${s.points}'))),
                 const Divider(),
                 Text(s.purchaseHistory,
                     style: Theme.of(ctx).textTheme.titleMedium),
@@ -235,10 +260,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.receipt_long_outlined),
-                    title: Text('${s.receiptNo} ${sale.receiptNo}'),
-                    subtitle: Text(fmtDateTime(sale.createdAt)),
-                    trailing: MoneyText(sale.total,
-                        label: state.settings.currencyLabel),
+                    title: Text('${s.receiptNo} ${sale.receiptNo}',
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(fmtDateTime(sale.createdAt),
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                    trailing: _moneyCap(MoneyText(sale.total,
+                        label: state.settings.currencyLabel)),
                   ),
                 const Divider(),
                 Text(s.ledger,
@@ -247,13 +274,18 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 for (final e in entries)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text(e.note.isEmpty
-                        ? (e.amount >= 0 ? s.takeCredit : s.repay)
-                        : e.note),
-                    subtitle:
-                        Text('${fmtDateTime(e.createdAt)} · ${e.actor}'),
-                    trailing: MoneyText(e.amount,
-                        label: state.settings.currencyLabel),
+                    title: Text(
+                        e.note.isEmpty
+                            ? (e.amount >= 0 ? s.takeCredit : s.repay)
+                            : e.note,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
+                    subtitle: Text(
+                        '${fmtDateTime(e.createdAt)} · ${e.actor}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
+                    trailing: _moneyCap(MoneyText(e.amount,
+                        label: state.settings.currencyLabel)),
                   ),
               ],
             ),
@@ -300,10 +332,15 @@ class _CustomersScreenState extends State<CustomersScreen> {
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.person_add_outlined),
-        label: Text(s.addCustomer),
+        label: Text(s.addCustomer,
+            maxLines: 1, overflow: TextOverflow.ellipsis),
         onPressed: () => _form(state, null),
       ),
-      body: Column(
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1000),
+          child: Column(
         children: [
           Padding(
             padding: const EdgeInsets.all(12),
@@ -342,10 +379,14 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                   leading: const Icon(Icons.person_outline),
                                   title: Row(
                                     children: [
-                                      Flexible(child: Text(c.name)),
+                                      Flexible(
+                                          child: Text(c.name,
+                                              maxLines: 1,
+                                              overflow:
+                                                  TextOverflow.ellipsis)),
                                       if (c.isSample) ...[
                                         const SizedBox(width: 8),
-                                        Chip(label: Text(s.sample)),
+                                        SampleBadge(s.sample),
                                       ],
                                     ],
                                   ),
@@ -357,6 +398,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                       if (c.balance > 0 && oldest != null)
                                         '${s.overdue}: ${agingLabel(days, s.en)}',
                                     ].join(' · '),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                         color: overdue
                                             ? Theme.of(context)
@@ -367,7 +410,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                             ? FontWeight.bold
                                             : FontWeight.normal),
                                   ),
-                                  trailing: MoneyText(c.balance,
+                                  trailing: _moneyCap(MoneyText(c.balance,
                                       label: state.settings.currencyLabel,
                                       style: TextStyle(
                                           color: overdue
@@ -375,7 +418,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                                   .colorScheme
                                                   .error
                                               : null,
-                                          fontWeight: FontWeight.bold)),
+                                          fontWeight: FontWeight.bold))),
                                   onTap: () => _detail(state, c),
                                   onLongPress: () => _form(state, c),
                                 );
@@ -384,6 +427,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
                           ),
           ),
         ],
+          ),
+        ),
       ),
     );
   }

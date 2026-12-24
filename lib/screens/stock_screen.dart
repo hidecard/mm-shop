@@ -6,6 +6,23 @@ import '../services/backup_service.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 
+/// Small inset on compact screens so dialogs stay usable at 320dp
+/// (the default 40dp inset leaves only ~192dp of content there).
+EdgeInsets _dialogInset(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 400
+        ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
+        : const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
+
+/// Caps a trailing amount so a long MMK value can never push the
+/// title out of the row; it scales down instead of overflowing.
+Widget _moneyCap(Widget child, [double maxWidth = 140]) => ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerRight,
+          child: child),
+    );
+
 class _StockData {
   final List<Product> lowStock;
   final List<Product> expiring;
@@ -70,20 +87,25 @@ class _StockScreenState extends State<StockScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
+          insetPadding: _dialogInset(ctx),
           title: Text(s.adjustStock),
-          content: SizedBox(
-            width: 420,
-            child: Column(
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<Product>(
+                  isExpanded: true,
                   initialValue: product,
                   decoration: InputDecoration(labelText: s.products),
                   items: products
                       .map((p) => DropdownMenuItem(
                           value: p,
                           child: Text(
-                              '${p.name} (${formatQty(p.stockBaseQty)} ${p.baseUnit})')))
+                              '${p.name} (${formatQty(p.stockBaseQty)} ${p.baseUnit})',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis)))
                       .toList(),
                   onChanged: (v) => setLocal(() => product = v),
                 ),
@@ -95,6 +117,7 @@ class _StockScreenState extends State<StockScreen> {
                   decoration: InputDecoration(labelText: s.reason),
                 ),
               ],
+              ),
             ),
           ),
           actions: [
@@ -139,33 +162,45 @@ class _StockScreenState extends State<StockScreen> {
                 (parseMmk(row.cost.text) ?? 0);
           }
           return AlertDialog(
+            insetPadding: _dialogInset(ctx),
             title: Text(s.purchaseIn),
-            content: SizedBox(
-              width: 560,
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     DropdownButtonFormField<Supplier?>(
+                      isExpanded: true,
                       initialValue: supplier,
                       decoration: InputDecoration(labelText: s.supplier),
                       items: [
                         DropdownMenuItem<Supplier?>(
-                            value: null, child: Text(s.noData)),
+                            value: null,
+                            child: Text(s.noData,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis)),
                         for (final sup in data.suppliers)
                           DropdownMenuItem<Supplier?>(
-                              value: sup, child: Text(sup.name)),
+                              value: sup,
+                              child: Text(sup.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis)),
                       ],
                       onChanged: (v) => setLocal(() => supplier = v),
                     ),
                     const SizedBox(height: 12),
                     for (var i = 0; i < rows.length; i++) ...[
                       DropdownButtonFormField<Product>(
+                        isExpanded: true,
                         initialValue: rows[i].product,
                         decoration: InputDecoration(labelText: s.products),
                         items: data.products
                             .map((p) => DropdownMenuItem(
-                                value: p, child: Text(p.name)))
+                                value: p,
+                                child: Text(p.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis)))
                             .toList(),
                         onChanged: (v) => setLocal(() {
                           rows[i].product = v;
@@ -175,46 +210,76 @@ class _StockScreenState extends State<StockScreen> {
                         }),
                       ),
                       const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: NumberField(
-                              controller: rows[i].qty,
-                              label:
-                                  '${s.qty} (${rows[i].product?.baseUnit ?? s.baseUnit})',
-                              onChanged: (_) => setLocal(() {}),
+                      // Qty + cost + delete in one row leaves each field
+                      // ~95dp at 320dp; stack them on compact widths.
+                      if (MediaQuery.sizeOf(ctx).width < 420) ...[
+                        NumberField(
+                          controller: rows[i].qty,
+                          label:
+                              '${s.qty} (${rows[i].product?.baseUnit ?? s.baseUnit})',
+                          onChanged: (_) => setLocal(() {}),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: NumberField(
+                                controller: rows[i].cost,
+                                label: s.costPrice,
+                                onChanged: (_) => setLocal(() {}),
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: NumberField(
-                              controller: rows[i].cost,
-                              label: s.costPrice,
-                              onChanged: (_) => setLocal(() {}),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: rows.length == 1
+                                  ? null
+                                  : () => setLocal(
+                                      () => rows.removeAt(i).dispose()),
                             ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.delete_outline),
-                            onPressed: rows.length == 1
-                                ? null
-                                : () => setLocal(
-                                    () => rows.removeAt(i).dispose()),
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
+                      ] else
+                        Row(
+                          children: [
+                            Expanded(
+                              child: NumberField(
+                                controller: rows[i].qty,
+                                label:
+                                    '${s.qty} (${rows[i].product?.baseUnit ?? s.baseUnit})',
+                                onChanged: (_) => setLocal(() {}),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: NumberField(
+                                controller: rows[i].cost,
+                                label: s.costPrice,
+                                onChanged: (_) => setLocal(() {}),
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: rows.length == 1
+                                  ? null
+                                  : () => setLocal(
+                                      () => rows.removeAt(i).dispose()),
+                            ),
+                          ],
+                        ),
                       const SizedBox(height: 12),
                     ],
                     OutlinedButton.icon(
                       icon: const Icon(Icons.add),
-                      label: Text(s.add),
+                      label: Text(s.add,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
                       onPressed: () => setLocal(() => rows.add(_PurchaseRow())),
                     ),
                     const SizedBox(height: 12),
                     InfoRow(
                         label: s.total,
                         bold: true,
-                        value: MoneyText(total,
-                            label: state.settings.currencyLabel)),
+                        value: _moneyCap(MoneyText(total,
+                            label: state.settings.currencyLabel))),
                     NumberField(controller: paid, label: s.paid),
                     const SizedBox(height: 12),
                     TextField(
@@ -315,7 +380,11 @@ class _StockScreenState extends State<StockScreen> {
               onRetry: () => setState(() => _future = _load(state)));
         }
         final data = snap.data!;
-        return RefreshIndicator(
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 900),
+            child: RefreshIndicator(
           onRefresh: () async => setState(() => _future = _load(state)),
           child: ListView(
             padding: const EdgeInsets.all(16),
@@ -326,17 +395,20 @@ class _StockScreenState extends State<StockScreen> {
                 children: [
                   FilledButton.icon(
                     icon: const Icon(Icons.move_to_inbox_outlined),
-                    label: Text(s.purchaseIn),
+                    label: Text(s.purchaseIn,
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
                     onPressed: () => _purchaseIn(state, data),
                   ),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.tune_outlined),
-                    label: Text(s.adjustStock),
+                    label: Text(s.adjustStock,
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
                     onPressed: () => _adjust(state, data.products),
                   ),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.fact_check_outlined),
-                    label: Text(s.stocktake),
+                    label: Text(s.stocktake,
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
                     onPressed: () => Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -356,9 +428,13 @@ class _StockScreenState extends State<StockScreen> {
                         children: data.lowStock
                             .map((p) => ListTile(
                                   contentPadding: EdgeInsets.zero,
-                                  title: Text(p.name),
+                                  title: Text(p.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis),
                                   subtitle: Text(
-                                      '${formatQty(p.stockBaseQty)} ${p.baseUnit}'),
+                                      '${formatQty(p.stockBaseQty)} ${p.baseUnit}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis),
                                   trailing: IconButton(
                                     tooltip: s.adjustStock,
                                     icon: const Icon(Icons.tune_outlined),
@@ -378,9 +454,13 @@ class _StockScreenState extends State<StockScreen> {
                         children: data.expiring
                             .map((p) => ListTile(
                                   contentPadding: EdgeInsets.zero,
-                                  title: Text(p.name),
+                                  title: Text(p.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis),
                                   subtitle: Text(
-                                      '${s.expiryDate}: ${p.expiryDate ?? '-'} · ${formatQty(p.stockBaseQty)} ${p.baseUnit}'),
+                                      '${s.expiryDate}: ${p.expiryDate ?? '-'} · ${formatQty(p.stockBaseQty)} ${p.baseUnit}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis),
                                 ))
                             .toList(),
                       ),
@@ -406,13 +486,22 @@ class _StockScreenState extends State<StockScreen> {
                               contentPadding: EdgeInsets.zero,
                               leading:
                                   const Icon(Icons.inventory_2_outlined),
-                              title: Text(item.product.name),
+                              title: Text(item.product.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
                               subtitle: Text(
-                                  '${s.stockQty}: ${formatQty(item.product.stockBaseQty)} ${item.product.baseUnit}'),
-                              trailing: Text(
-                                '${s.suggestedQty}: ${formatQty(item.suggestedQty)}',
-                                style:
-                                    Theme.of(context).textTheme.titleMedium,
+                                  '${s.stockQty}: ${formatQty(item.product.stockBaseQty)} ${item.product.baseUnit}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
+                              trailing: _moneyCap(
+                                Text(
+                                  '${s.suggestedQty}: ${formatQty(item.suggestedQty)}',
+                                  maxLines: 1,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
+                                ),
+                                130,
                               ),
                             ),
                         ],
@@ -427,13 +516,18 @@ class _StockScreenState extends State<StockScreen> {
                         children: data.purchases
                             .map((p) => ListTile(
                                   contentPadding: EdgeInsets.zero,
-                                  title: Text(p.supplierName.isEmpty
-                                      ? s.supplier
-                                      : p.supplierName),
+                                  title: Text(
+                                      p.supplierName.isEmpty
+                                          ? s.supplier
+                                          : p.supplierName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis),
                                   subtitle: Text(
-                                      '${fmtDateTime(p.createdAt)} · ${s.paid}: ${formatMmk(p.paidAmount, state.settings.currencyLabel)}'),
-                                  trailing: MoneyText(p.total,
-                                      label: state.settings.currencyLabel),
+                                      '${fmtDateTime(p.createdAt)} · ${s.paid}: ${formatMmk(p.paidAmount, state.settings.currencyLabel)}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis),
+                                  trailing: _moneyCap(MoneyText(p.total,
+                                      label: state.settings.currencyLabel)),
                                 ))
                             .toList(),
                       ),
@@ -457,16 +551,25 @@ class _StockScreenState extends State<StockScreen> {
                                             .colorScheme
                                             .error,
                                   ),
-                                  title: Text(m.productName),
+                                  title: Text(m.productName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis),
                                   subtitle: Text(
-                                      '${m.reason} · ${m.actor} · ${fmtDateTime(m.createdAt)}'),
-                                  trailing: Text(
-                                      '${m.deltaBaseQty >= 0 ? '+' : ''}${formatQty(m.deltaBaseQty)}'),
+                                      '${m.reason} · ${m.actor} · ${fmtDateTime(m.createdAt)}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis),
+                                  trailing: _moneyCap(
+                                      Text(
+                                          '${m.deltaBaseQty >= 0 ? '+' : ''}${formatQty(m.deltaBaseQty)}',
+                                          maxLines: 1),
+                                      90),
                                 ))
                             .toList(),
                       ),
               ),
             ],
+          ),
+            ),
           ),
         );
       },
@@ -552,10 +655,16 @@ class _StocktakeScreenState extends State<_StocktakeScreen> {
     final state = AppScope.of(context);
     final s = state.s;
     return Scaffold(
-      appBar: AppBar(title: Text(s.stocktake)),
+      appBar: AppBar(
+          title: Text(s.stocktake,
+              maxLines: 1, overflow: TextOverflow.ellipsis)),
       body: widget.products.isEmpty
           ? EmptyState(icon: Icons.fact_check_outlined, message: s.noData)
-          : ListView.builder(
+          : Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 900),
+                child: ListView.builder(
               padding: const EdgeInsets.all(16),
               itemCount: widget.products.length,
               itemBuilder: (context, i) {
@@ -577,35 +686,65 @@ class _StocktakeScreenState extends State<_StocktakeScreen> {
                         Text(
                             '${s.systemQty}: ${formatQty(product.stockBaseQty)} ${product.baseUnit}'),
                         const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: NumberField(
-                                controller: controller,
-                                label: s.countedQty,
-                                onChanged: (_) => setState(() {}),
-                              ),
+                        // Counted field + long variance label squeeze
+                        // each other at 320dp; stack on compact widths.
+                        if (MediaQuery.sizeOf(context).width < 420) ...[
+                          NumberField(
+                            controller: controller,
+                            label: s.countedQty,
+                            onChanged: (_) => setState(() {}),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '${s.variance}: ${variance == null ? '-' : '${variance > 0 ? '+' : ''}${formatQty(variance)}'}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: variance == null || variance == 0
+                                  ? null
+                                  : Theme.of(context).colorScheme.error,
                             ),
-                            const SizedBox(width: 16),
-                            Text(
-                              '${s.variance}: ${variance == null ? '-' : '${variance > 0 ? '+' : ''}${formatQty(variance)}'}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: variance == null || variance == 0
-                                    ? null
-                                    : Theme.of(context).colorScheme.error,
+                          ),
+                        ] else
+                          Row(
+                            children: [
+                              Expanded(
+                                child: NumberField(
+                                  controller: controller,
+                                  label: s.countedQty,
+                                  onChanged: (_) => setState(() {}),
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
+                              const SizedBox(width: 16),
+                              Flexible(
+                                child: Text(
+                                  '${s.variance}: ${variance == null ? '-' : '${variance > 0 ? '+' : ''}${formatQty(variance)}'}',
+                                  textAlign: TextAlign.end,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: variance == null || variance == 0
+                                        ? null
+                                        : Theme.of(context)
+                                            .colorScheme
+                                            .error,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                       ],
                     ),
                   ),
                 );
               },
+                ),
+              ),
             ),
       bottomNavigationBar: SafeArea(
-        child: Padding(
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 900),
+            child: Padding(
           padding: const EdgeInsets.all(16),
           child: FilledButton.icon(
             icon: _applying
@@ -614,10 +753,13 @@ class _StocktakeScreenState extends State<_StocktakeScreen> {
                     height: 20,
                     child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.fact_check_outlined),
-            label: Text(s.applyStocktake),
+            label: Text(s.applyStocktake,
+                maxLines: 1, overflow: TextOverflow.ellipsis),
             style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(52)),
             onPressed: _applying ? null : () => _apply(state),
+          ),
+            ),
           ),
         ),
       ),

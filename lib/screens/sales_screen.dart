@@ -2,10 +2,27 @@ import 'package:flutter/material.dart';
 
 import '../domain/money.dart';
 import '../models/models.dart';
-import '../services/bluetooth_printer_service.dart';
 import '../services/receipt_service.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
+import '../widgets/print_action.dart';
+
+/// Small inset on compact screens so dialogs stay usable at 320dp
+/// (the default 40dp inset leaves only ~192dp of content there).
+EdgeInsets _dialogInset(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 400
+        ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
+        : const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
+
+/// Caps a trailing amount so a long MMK value can never push the
+/// title out of the row; it scales down instead of overflowing.
+Widget _moneyCap(Widget child, [double maxWidth = 140]) => ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerRight,
+          child: child),
+    );
 
 enum _Range { today, week, month, custom, all }
 
@@ -89,9 +106,11 @@ class _SalesScreenState extends State<SalesScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('${s.receipt} ${sale.receiptNo}'),
-        content: SizedBox(
-          width: 480,
+        insetPadding: _dialogInset(ctx),
+        title: Text('${s.receipt} ${sale.receiptNo}',
+            maxLines: 1, overflow: TextOverflow.ellipsis),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -101,7 +120,8 @@ class _SalesScreenState extends State<SalesScreen> {
                 if (sale.customerName.isNotEmpty) Text(sale.customerName),
                 Text('${s.actor}: ${sale.actor}'),
                 Chip(
-                  label: Text(sale.status.label(s.en)),
+                  label: Text(sale.status.label(s.en),
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                   side: BorderSide(color: _statusColor(ctx, sale.status)),
                 ),
                 const Divider(),
@@ -112,95 +132,104 @@ class _SalesScreenState extends State<SalesScreen> {
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       dense: true,
-                      title: Text(item.productName),
+                      title: Text(item.productName,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
                       subtitle: Text(
-                          '${formatQty(item.qty)} ${item.unitName} × ${formatMmk(item.unitPrice, label)}'),
-                      trailing: MoneyText(item.lineTotal, label: label),
+                          '${formatQty(item.qty)} ${item.unitName} × ${formatMmk(item.unitPrice, label)}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis),
+                      trailing:
+                          _moneyCap(MoneyText(item.lineTotal, label: label)),
                     ),
                 const Divider(),
                 InfoRow(
                     label: s.subtotal,
-                    value: MoneyText(sale.subtotal, label: label)),
+                    value: _moneyCap(MoneyText(sale.subtotal, label: label))),
                 if (sale.discountAmount > 0)
                   InfoRow(
                       label: s.discount,
-                      value: MoneyText(-sale.discountAmount, label: label)),
+                      value: _moneyCap(MoneyText(-sale.discountAmount, label: label))),
                 if (sale.taxAmount > 0)
                   InfoRow(
                       label: s.tax,
-                      value: MoneyText(sale.taxAmount, label: label)),
+                      value: _moneyCap(MoneyText(sale.taxAmount, label: label))),
                 InfoRow(
                     label: s.total,
                     bold: true,
-                    value: MoneyText(sale.total, label: label)),
+                    value: _moneyCap(MoneyText(sale.total, label: label))),
                 InfoRow(
                     label: s.paid,
-                    value: MoneyText(sale.paidAmount, label: label)),
+                    value: _moneyCap(MoneyText(sale.paidAmount, label: label))),
                 InfoRow(
                     label: s.change,
-                    value: MoneyText(sale.changeAmount, label: label)),
+                    value: _moneyCap(MoneyText(sale.changeAmount, label: label))),
                 InfoRow(
                     label: s.paymentMethod,
-                    value: Text(sale.paymentMethod.label(s.en))),
+                    value: _moneyCap(
+                        Text(sale.paymentMethod.label(s.en)))),
                 if (state.isOwner)
                   InfoRow(
                       label: s.profit,
-                      value: MoneyText(sale.profitEstimate, label: label)),
+                      value: _moneyCap(MoneyText(sale.profitEstimate, label: label))),
                 if (sale.note.isNotEmpty) Text('${s.note}: ${sale.note}'),
+                const Divider(),
+                // Secondary actions live in the scrollable content as a
+                // Wrap: as AlertDialog actions they would stack into a
+                // tall column on narrow / landscape (360dp-high) screens.
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    if (detail != null) ...[
+                      TextButton.icon(
+                        icon: const Icon(Icons.print_outlined),
+                        label: Text(s.print,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                        onPressed: () => handleReceiptPrint(ctx,
+                            detail: detail,
+                            settings: state.settings,
+                            s: s),
+                      ),
+                      TextButton.icon(
+                        icon: const Icon(Icons.share_outlined),
+                        label: Text(s.sharePdf,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                        onPressed: () => ReceiptService.shareReceiptPdf(
+                            detail: detail,
+                            settings: state.settings,
+                            context: ctx),
+                      ),
+                    ],
+                    if (state.isOwner &&
+                        sale.status == SaleStatus.completed) ...[
+                      TextButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _reverse(state, sale, refund: true);
+                        },
+                        child: Text(s.refund,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _reverse(state, sale, refund: false);
+                        },
+                        child: Text(s.voidSale,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                      ),
+                    ],
+                  ],
+                ),
               ],
             ),
           ),
         ),
         actions: [
-          if (detail != null) ...[
-            TextButton.icon(
-              icon: const Icon(Icons.print_outlined),
-              label: Text(s.print),
-              onPressed: () => ReceiptService.printReceipt(
-                  detail: detail, settings: state.settings),
-            ),
-            if (state.settings.printerIp.isNotEmpty ||
-                state.settings.btPrinterMac.isNotEmpty)
-              TextButton.icon(
-                icon: const Icon(Icons.print_outlined),
-                label: Text(s.thermalPrint),
-                onPressed: () async {
-                  try {
-                    await printThermalReceipt(
-                        detail: detail, settings: state.settings);
-                    if (ctx.mounted) showSnack(ctx, s.printDone);
-                  } on StateError catch (e) {
-                    if (ctx.mounted) {
-                      showSnack(ctx, printerErrorMessage(e.message, s));
-                    }
-                  } catch (_) {
-                    if (ctx.mounted) showSnack(ctx, s.printFailed);
-                  }
-                },
-              ),
-            TextButton.icon(
-              icon: const Icon(Icons.share_outlined),
-              label: Text(s.sharePdf),
-              onPressed: () => ReceiptService.shareReceiptPdf(
-                  detail: detail, settings: state.settings),
-            ),
-          ],
-          if (state.isOwner && sale.status == SaleStatus.completed) ...[
-            TextButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                _reverse(state, sale, refund: true);
-              },
-              child: Text(s.refund),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                _reverse(state, sale, refund: false);
-              },
-              child: Text(s.voidSale),
-            ),
-          ],
           FilledButton(
               onPressed: () => Navigator.pop(ctx), child: Text(s.close)),
         ],
@@ -254,7 +283,11 @@ class _SalesScreenState extends State<SalesScreen> {
       (_Range.custom, s.customRange),
       (_Range.all, s.all),
     ];
-    return Column(
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1000),
+        child: Column(
       children: [
         Padding(
           padding: const EdgeInsets.all(12),
@@ -266,17 +299,17 @@ class _SalesScreenState extends State<SalesScreen> {
             onSubmitted: (_) => _load(state),
           ),
         ),
-        SizedBox(
-          height: 56,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: Row(
             children: [
               for (final (range, label) in ranges)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
-                    label: Text(label),
+                    label: Text(label,
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
                     selected: _range == range,
                     onSelected: (_) async {
                       if (range == _Range.custom) {
@@ -323,23 +356,35 @@ class _SalesScreenState extends State<SalesScreen> {
                               return ListTile(
                                 leading:
                                     const Icon(Icons.receipt_long_outlined),
-                                title: Text(sale.receiptNo),
+                                title: Text(sale.receiptNo,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis),
                                 subtitle: Text(
                                   '${fmtDateTime(sale.createdAt)} · ${sale.paymentMethod.label(s.en)}'
                                   '${sale.customerName.isEmpty ? '' : ' · ${sale.customerName}'}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                                 trailing: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   crossAxisAlignment: CrossAxisAlignment.end,
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    MoneyText(sale.total,
+                                    _moneyCap(MoneyText(sale.total,
                                         label: state.settings.currencyLabel,
                                         style: const TextStyle(
-                                            fontWeight: FontWeight.bold)),
-                                    Text(sale.status.label(s.en),
-                                        style: TextStyle(
-                                            color: _statusColor(
-                                                context, sale.status))),
+                                            fontWeight: FontWeight.bold))),
+                                    ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                          maxWidth: 140),
+                                      child: Text(sale.status.label(s.en),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.end,
+                                          style: TextStyle(
+                                              color: _statusColor(
+                                                  context, sale.status))),
+                                    ),
                                   ],
                                 ),
                                 onTap: () => _detail(state, sale),
@@ -349,6 +394,8 @@ class _SalesScreenState extends State<SalesScreen> {
                         ),
         ),
       ],
+        ),
+      ),
     );
   }
 }

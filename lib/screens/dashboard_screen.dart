@@ -63,10 +63,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     color: scheme.onPrimaryContainer)),
             const SizedBox(height: 4),
-            Text(formatMmk(d.data.todaySales, label),
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: scheme.onPrimaryContainer)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(formatMmk(d.data.todaySales, label),
+                  maxLines: 1,
+                  style: Theme.of(context)
+                      .textTheme
+                      .headlineMedium
+                      ?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: scheme.onPrimaryContainer)),
+            ),
             Text('${s.saleCount}: ${formatQty(d.data.todayCount)}',
                 style: TextStyle(color: scheme.onPrimaryContainer)),
             const SizedBox(height: 16),
@@ -75,7 +83,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     color: scheme.onPrimaryContainer)),
             const SizedBox(height: 8),
             SizedBox(
-              height: 72,
+              // Tallest bar 54 + 4 gap + day label (scales with text).
+              height: 78 + 18 * (context.clampedTextScale - 1),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -89,7 +98,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             Container(
                               height: maxV == 0
                                   ? 4
-                                  : 8 + 48.0 * d.last7[i] / maxV,
+                                  : 8 + 46.0 * d.last7[i] / maxV,
                               decoration: BoxDecoration(
                                 color: i == d.last7.length - 1
                                     ? scheme.primary
@@ -100,6 +109,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             const SizedBox(height: 4),
                             Text(
                                 '${DateTime.now().subtract(Duration(days: 6 - i)).day}',
+                                maxLines: 1,
                                 style: Theme.of(context)
                                     .textTheme
                                     .bodySmall
@@ -154,27 +164,36 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _statCard(String label, String value, IconData icon) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
                 color: Theme.of(context).colorScheme.primaryContainer,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(icon,
-                  size: 24,
+                  size: 22,
                   color:
                       Theme.of(context).colorScheme.onPrimaryContainer),
             ),
-            const SizedBox(height: 10),
-            Text(value,
-                style: Theme.of(context).textTheme.headlineSmall,
-                maxLines: 1,
+            const SizedBox(height: 8),
+            const Spacer(),
+            // Money scales down to fit the card instead of being
+            // ellipsised away on a 320dp phone.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(value,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                  maxLines: 1),
+            ),
+            Text(label,
+                style: Theme.of(context).textTheme.bodyMedium,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis),
-            Text(label, style: Theme.of(context).textTheme.bodyMedium),
           ],
         ),
       ),
@@ -210,9 +229,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
           final d = snap.data!;
           final data = d.data;
           final label = state.settings.currencyLabel;
-          final width = MediaQuery.sizeOf(context).width;
-          final columns = width >= 1100 ? 4 : (width >= 600 ? 3 : 2);
-          return ListView(
+          // Cap the column width on desktop so cards do not stretch
+          // across a 1280dp+ window; centred, full width below that.
+          return Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1100),
+              child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
               if (backupOld)
@@ -228,38 +251,73 @@ class _DashboardScreenState extends State<DashboardScreen> {
               if (d.hasSample)
                 Card(
                   color: Theme.of(context).colorScheme.secondaryContainer,
-                  child: ListTile(
-                    leading: const Icon(Icons.science_outlined),
-                    title: Text(s.sampleData),
-                    subtitle: Text(s.sampleDataNote),
-                    trailing: state.isOwner
-                        ? FilledButton(
-                            onPressed: () async {
-                              final ok = await confirmDialog(context,
-                                  s: s,
-                                  title: s.clearSampleData,
-                                  message: s.deleteConfirm,
-                                  destructive: true);
-                              if (!ok || !context.mounted) return;
-                              await state.repo
-                                  .clearSampleData(actor: state.actor);
-                              state.bump();
-                            },
-                            child: Text(s.clearSampleData),
-                          )
-                        : null,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final clearButton = state.isOwner
+                          ? FilledButton(
+                              onPressed: () async {
+                                final ok = await confirmDialog(context,
+                                    s: s,
+                                    title: s.clearSampleData,
+                                    message: s.deleteConfirm,
+                                    destructive: true);
+                                if (!ok || !context.mounted) return;
+                                await state.repo
+                                    .clearSampleData(actor: state.actor);
+                                state.bump();
+                              },
+                              child: Text(s.clearSampleData,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
+                            )
+                          : null;
+                      final tile = ListTile(
+                        leading: const Icon(Icons.science_outlined),
+                        title: Text(s.sampleData),
+                        subtitle: Text(s.sampleDataNote),
+                        // On a 320dp phone the long Burmese button as
+                        // trailing squeezes the title to a sliver;
+                        // put it full-width under the text instead.
+                        trailing:
+                            constraints.maxWidth < 430 ? null : clearButton,
+                      );
+                      if (constraints.maxWidth >= 430 ||
+                          clearButton == null) {
+                        return tile;
+                      }
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          tile,
+                          Padding(
+                            padding:
+                                const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                            child: clearButton,
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               _heroCard(state, d, label),
               _quickActions(state),
-              GridView.count(
-                crossAxisCount: columns,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                childAspectRatio: 1.25,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                children: [
+              // Columns from available width (rail + 1100 cap already
+              // applied); fixed extent grows with text scale. The old
+              // 1.25 aspect ratio gave a 138x110 card at 320dp for
+              // ~138dp of icon + value + label: overflow.
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final w = constraints.maxWidth;
+                  final columns = w >= 980 ? 4 : (w >= 620 ? 3 : 2);
+                  return GridView.count(
+                    crossAxisCount: columns,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisExtent:
+                        142 + 72 * (context.clampedTextScale - 1),
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    children: [
                   if (state.isOwner)
                     _statCard(s.profit, formatMmk(data.todayProfit, label),
                         Icons.trending_up),
@@ -283,15 +341,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       Icons.inventory_2_outlined),
                   _statCard(s.lowStock, formatQty(data.lowStockCount),
                       Icons.warning_amber_outlined),
-                  _statCard(s.expiring, formatQty(data.expiringCount),
-                      Icons.schedule_outlined),
-                ],
+                      _statCard(s.expiring, formatQty(data.expiringCount),
+                          Icons.schedule_outlined),
+                    ],
+                  );
+                },
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: FilledButton.icon(
                   icon: const Icon(Icons.payments_outlined),
-                  label: Text(s.expenses),
+                  label: Text(s.expenses,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                   style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(52)),
                   onPressed: () => Navigator.push(
@@ -341,6 +402,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
               ),
             ],
+              ),
+            ),
           );
         },
       ),

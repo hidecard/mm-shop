@@ -8,10 +8,10 @@ import '../domain/money.dart';
 import '../l10n/strings.dart';
 import '../domain/payments.dart';
 import '../models/models.dart';
-import '../services/bluetooth_printer_service.dart';
 import '../services/receipt_service.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
+import '../widgets/print_action.dart';
 import 'scanner_screen.dart';
 
 class PosScreen extends StatefulWidget {
@@ -95,14 +95,16 @@ class _PosScreenState extends State<PosScreen> {
       final choice = await showDialog<int>(
         context: context,
         builder: (ctx) => SimpleDialog(
+          insetPadding: dialogInset(ctx),
           title: Text(state.s.selectUnit),
           children: [
             SimpleDialogOption(
               onPressed: () => Navigator.pop(ctx, -1),
               child: ListTile(
-                title: Text(product.baseUnit),
-                trailing: MoneyText(price,
-                    label: state.settings.currencyLabel),
+                title: Text(product.baseUnit,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                trailing: moneyCap(MoneyText(price,
+                    label: state.settings.currencyLabel)),
               ),
             ),
             for (var i = 0; i < units.length; i++)
@@ -110,9 +112,11 @@ class _PosScreenState extends State<PosScreen> {
                 onPressed: () => Navigator.pop(ctx, i),
                 child: ListTile(
                   title: Text(
-                      '${units[i].name} (${formatQty(units[i].factor)} ${product.baseUnit})'),
-                  trailing: MoneyText(units[i].price,
-                      label: state.settings.currencyLabel),
+                      '${units[i].name} (${formatQty(units[i].factor)} ${product.baseUnit})',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis),
+                  trailing: moneyCap(MoneyText(units[i].price,
+                      label: state.settings.currencyLabel)),
                 ),
               ),
           ],
@@ -203,6 +207,7 @@ class _PosScreenState extends State<PosScreen> {
     final picked = await showDialog<Customer?>(
       context: context,
       builder: (ctx) => SimpleDialog(
+        insetPadding: dialogInset(ctx),
         title: Text(state.s.selectCustomer),
         children: [
           SimpleDialogOption(
@@ -213,10 +218,12 @@ class _PosScreenState extends State<PosScreen> {
             SimpleDialogOption(
               onPressed: () => Navigator.pop(ctx, c),
               child: ListTile(
-                title: Text(c.name),
-                subtitle: Text(c.phone),
-                trailing: MoneyText(c.balance,
-                    label: state.settings.currencyLabel),
+                title: Text(c.name,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(c.phone,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                trailing: moneyCap(MoneyText(c.balance,
+                    label: state.settings.currencyLabel)),
               ),
             ),
         ],
@@ -259,14 +266,17 @@ class _PosScreenState extends State<PosScreen> {
     final picked = await showDialog<HeldCart>(
       context: context,
       builder: (ctx) => AlertDialog(
+        insetPadding: dialogInset(ctx),
         title: Text(state.s.heldCarts),
-        content: SizedBox(
-          width: 420,
+        content: ConstrainedBox(
+          constraints: BoxConstraints(
+              maxWidth: 420, maxHeight: ctx.screenHeight * 0.6),
           child: ListView(
             shrinkWrap: true,
             children: held
                 .map((h) => ListTile(
-                      title: Text(h.name),
+                      title: Text(h.name,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
                       subtitle: Text(fmtDateTime(h.createdAt)),
                       trailing: IconButton(
                         icon: const Icon(Icons.delete_outline),
@@ -420,9 +430,11 @@ class _PosScreenState extends State<PosScreen> {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        title: Text('${s.receipt} ${sale.receiptNo}'),
-        content: SizedBox(
-          width: 420,
+        insetPadding: dialogInset(ctx),
+        title: Text('${s.receipt} ${sale.receiptNo}',
+            maxLines: 1, overflow: TextOverflow.ellipsis),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
           child: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -437,10 +449,12 @@ class _PosScreenState extends State<PosScreen> {
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     dense: true,
-                    title: Text(line.product.name),
+                    title: Text(line.product.name,
+                        maxLines: 2, overflow: TextOverflow.ellipsis),
                     subtitle: Text(
                         '${formatQty(line.qty)} ${line.unitName} × ${formatMmk(line.unitPrice, label)}'),
-                    trailing: MoneyText(line.lineTotal, label: label),
+                    trailing:
+                        moneyCap(MoneyText(line.lineTotal, label: label)),
                   ),
                 const Divider(),
                 InfoRow(
@@ -490,33 +504,14 @@ class _PosScreenState extends State<PosScreen> {
             TextButton.icon(
               icon: const Icon(Icons.print_outlined),
               label: Text(s.print),
-              onPressed: () => ReceiptService.printReceipt(
-                  detail: detail, settings: state.settings),
+              onPressed: () => handleReceiptPrint(ctx,
+                  detail: detail, settings: state.settings, s: s),
             ),
-            if (state.settings.printerIp.isNotEmpty ||
-                state.settings.btPrinterMac.isNotEmpty)
-              TextButton.icon(
-                icon: const Icon(Icons.print_outlined),
-                label: Text(s.thermalPrint),
-                onPressed: () async {
-                  try {
-                    await printThermalReceipt(
-                        detail: detail, settings: state.settings);
-                    if (ctx.mounted) showSnack(ctx, s.printDone);
-                  } on StateError catch (e) {
-                    if (ctx.mounted) {
-                      showSnack(ctx, printerErrorMessage(e.message, s));
-                    }
-                  } catch (_) {
-                    if (ctx.mounted) showSnack(ctx, s.printFailed);
-                  }
-                },
-              ),
             TextButton.icon(
               icon: const Icon(Icons.share_outlined),
               label: Text(s.sharePdf),
               onPressed: () => ReceiptService.shareReceiptPdf(
-                  detail: detail, settings: state.settings),
+                  detail: detail, settings: state.settings, context: ctx),
             ),
           ],
           FilledButton(
@@ -548,24 +543,34 @@ class _PosScreenState extends State<PosScreen> {
       PaymentMethod.cbPay: Icons.phone_android_outlined,
       PaymentMethod.credit: Icons.handshake_outlined,
     };
-    return GridView.count(
-      crossAxisCount: 3,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 8,
-      crossAxisSpacing: 8,
-      childAspectRatio: 1.7,
-      children: [
-        for (final m in PaymentMethod.values)
-          ChoiceChip(
-            showCheckmark: false,
-            avatar: Icon(icons[m], size: 18),
-            label: Text(m.label(s.en),
-                maxLines: 1, overflow: TextOverflow.ellipsis),
-            selected: selected == m,
-            onSelected: (_) => onPick(m),
-          ),
-      ],
+    // 3 columns only when the panel is wide enough for avatar +
+    // label ("Wave Pay" needs ~112dp): in a 294dp drawer on a
+    // 320dp phone the panel inner width is 254dp, so 3 columns
+    // gave 79dp tiles and labels ellipsised to "KB…". Two columns
+    // there, three in the 400dp wide panel / 430dp drawer.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 360 ? 3 : 2;
+        return GridView.count(
+          crossAxisCount: columns,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          childAspectRatio: columns == 3 ? 1.7 : 2.3,
+          children: [
+            for (final m in PaymentMethod.values)
+              ChoiceChip(
+                showCheckmark: false,
+                avatar: Icon(icons[m], size: 18),
+                label: Text(m.label(s.en),
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                selected: selected == m,
+                onSelected: (_) => onPick(m),
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -626,19 +631,18 @@ class _PosScreenState extends State<PosScreen> {
                   const SizedBox(height: 10),
                 ],
               _sectionTitle(s.discount),
-              Row(
-                children: [
-                  Expanded(
-                    child: NumberField(
-                      controller: _discount,
-                      label: _discountIsPercent
-                          ? s.discountPercent
-                          : s.discountAmount,
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  SegmentedButton<bool>(
+              // Field + %/MMK toggle side by side squeezes the field
+              // to ~90dp in a 320dp drawer; stack them when narrow.
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final field = NumberField(
+                    controller: _discount,
+                    label: _discountIsPercent
+                        ? s.discountPercent
+                        : s.discountAmount,
+                    onChanged: (_) => setState(() {}),
+                  );
+                  final toggle = SegmentedButton<bool>(
                     segments: const [
                       ButtonSegment(value: true, label: Text('%')),
                       ButtonSegment(value: false, label: Text('MMK')),
@@ -646,8 +650,25 @@ class _PosScreenState extends State<PosScreen> {
                     selected: {_discountIsPercent},
                     onSelectionChanged: (v) =>
                         setState(() => _discountIsPercent = v.first),
-                  ),
-                ],
+                  );
+                  if (constraints.maxWidth < 340) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        field,
+                        const SizedBox(height: 10),
+                        toggle,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: field),
+                      const SizedBox(width: 10),
+                      toggle,
+                    ],
+                  );
+                },
               ),
               _sectionTitle(s.paymentMethod),
               _paymentChips(
@@ -680,7 +701,8 @@ class _PosScreenState extends State<PosScreen> {
               _sectionTitle(s.customer),
               OutlinedButton.icon(
                 icon: const Icon(Icons.person_outline),
-                label: Text(_customer?.name ?? s.walkInCustomer),
+                label: Text(_customer?.name ?? s.walkInCustomer,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
                 style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(54)),
                 onPressed: _pickCustomer,
@@ -749,8 +771,15 @@ class _PosScreenState extends State<PosScreen> {
           ),
         ),
         const Divider(height: 1),
-        Container(
-          color: scheme.surfaceContainerLow,
+        // Footer (totals + checkout) is capped at half the screen
+        // height and scrolls, so discount+tax rows at 1.3x text in
+        // a ~360dp-high landscape drawer cannot overflow the panel.
+        ConstrainedBox(
+          constraints:
+              BoxConstraints(maxHeight: context.screenHeight * 0.52),
+          child: SingleChildScrollView(
+            child: Container(
+              color: scheme.surfaceContainerLow,
           padding: EdgeInsets.fromLTRB(
               20, 14, 20, 14 + MediaQuery.paddingOf(context).bottom),
           child: Column(
@@ -775,19 +804,24 @@ class _PosScreenState extends State<PosScreen> {
                   label: s.change,
                   value: MoneyText(change, label: label)),
               const SizedBox(height: 12),
-              FilledButton.icon(
-                icon: _checkingOut
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.point_of_sale),
-                label: Text(s.checkout),
-                style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(58)),
-                onPressed: _cart.isEmpty || _checkingOut ? null : _checkout,
+                  FilledButton.icon(
+                    icon: _checkingOut
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child:
+                                CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.point_of_sale),
+                    label: Text(s.checkout,
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                    style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(58)),
+                    onPressed:
+                        _cart.isEmpty || _checkingOut ? null : _checkout,
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ],
@@ -828,45 +862,59 @@ class _PosScreenState extends State<PosScreen> {
                     ],
                   ),
                 ),
-                MoneyText(line.lineTotal,
-                    label: label,
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context).colorScheme.primary)),
+                moneyCap(
+                  MoneyText(line.lineTotal,
+                      label: label,
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color:
+                                  Theme.of(context).colorScheme.primary)),
+                  150,
+                ),
               ],
             ),
-            Row(
+            // Wrap, not Row: stepper (~130dp, more at 1.3x text or
+            // 3-digit qty) + edit/delete (96dp) can exceed the
+            // ~234dp card inner width in a 320dp drawer.
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 QtyStepper(
                   value: line.qty,
                   onChanged: (qty) =>
                       setState(() => _cart[i] = line.copyWith(qty: qty)),
                 ),
-                const Spacer(),
-                if (state.isOwner)
-                  IconButton(
-                    tooltip: s.editPrice,
-                    icon: const Icon(Icons.edit_outlined),
-                    onPressed: () async {
-                      final text = await promptText(context,
-                          s: s,
-                          title: s.editPrice,
-                          initial: '${line.unitPrice}',
-                          numeric: true);
-                      final price = text == null ? null : parseMmk(text);
-                      if (price != null && mounted) {
-                        setState(
-                            () => _cart[i] = line.copyWith(unitPrice: price));
-                      }
-                    },
-                  ),
-                IconButton(
-                  tooltip: s.delete,
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => setState(() => _cart.removeAt(i)),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (state.isOwner)
+                      IconButton(
+                        tooltip: s.editPrice,
+                        icon: const Icon(Icons.edit_outlined),
+                        onPressed: () async {
+                          final text = await promptText(context,
+                              s: s,
+                              title: s.editPrice,
+                              initial: '${line.unitPrice}',
+                              numeric: true);
+                          final price =
+                              text == null ? null : parseMmk(text);
+                          if (price != null && mounted) {
+                            setState(() => _cart[i] =
+                                line.copyWith(unitPrice: price));
+                          }
+                        },
+                      ),
+                    IconButton(
+                      tooltip: s.delete,
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => setState(() => _cart.removeAt(i)),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -900,6 +948,15 @@ class _PosScreenState extends State<PosScreen> {
           p.barcode.contains(query);
     }).toList();
     final canScan = Platform.isAndroid || Platform.isMacOS;
+    // Wide POS layout by width actually available: the shell rail
+    // takes 89dp from 600dp up. Side-by-side from 760dp available
+    // (848dp screen), with a narrower cart panel until there is
+    // room for the full 400dp one, so the product grid keeps
+    // usable tile widths at 900dp instead of being squeezed.
+    final screenWidth = context.screenWidth;
+    final available = screenWidth - (screenWidth >= 600 ? 89 : 0);
+    final wide = available >= 760;
+    final cartWidth = available >= 1150 ? 400.0 : (available >= 900 ? 380.0 : 340.0);
     final productsPane = Column(
       children: [
         Padding(
@@ -970,11 +1027,15 @@ class _PosScreenState extends State<PosScreen> {
           child: visible.isEmpty
               ? EmptyState(icon: Icons.inventory_2_outlined, message: s.noData)
               : GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-                  gridDelegate:
-                      const SliverGridDelegateWithMaxCrossAxisExtent(
+                  padding:
+                      EdgeInsets.fromLTRB(16, 8, 16, wide ? 24 : 96),
+                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 220,
-                    mainAxisExtent: 184,
+                    // Fixed height must grow with text scale or the
+                    // name/variant/price/stock column overflows the
+                    // tile at 1.3x.
+                    mainAxisExtent:
+                        188 + 90 * (context.clampedTextScale - 1),
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
                   ),
@@ -1004,16 +1065,20 @@ class _PosScreenState extends State<PosScreen> {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis),
                               const Spacer(),
-                              MoneyText(_basePrice(p),
-                                  label: state.settings.currencyLabel,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleLarge
-                                      ?.copyWith(
-                                          fontWeight: FontWeight.bold,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .primary)),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: MoneyText(_basePrice(p),
+                                    label: state.settings.currencyLabel,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge
+                                        ?.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .primary)),
+                              ),
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 8, vertical: 3),
@@ -1035,6 +1100,8 @@ class _PosScreenState extends State<PosScreen> {
                                   p.stockBaseQty <= 0
                                       ? s.outOfStock
                                       : '${formatQty(p.stockBaseQty)} ${p.baseUnit}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: Theme.of(context)
                                       .textTheme
                                       .bodySmall
@@ -1056,16 +1123,13 @@ class _PosScreenState extends State<PosScreen> {
         ),
       ],
     );
-    final wide = MediaQuery.sizeOf(context).width >= 900;
     final cartTotal = _totals(state).total;
     return Scaffold(
       key: _scaffoldKey,
       endDrawer: wide
           ? null
           : Drawer(
-              width: MediaQuery.sizeOf(context).width * 0.92 > 430
-                  ? 430
-                  : MediaQuery.sizeOf(context).width * 0.92,
+              width: screenWidth * 0.92 > 430 ? 430 : screenWidth * 0.92,
               child: SafeArea(child: _cartPanel(state)),
             ),
       body: wide
@@ -1073,7 +1137,7 @@ class _PosScreenState extends State<PosScreen> {
               children: [
                 Expanded(child: productsPane),
                 const VerticalDivider(width: 1),
-                SizedBox(width: 400, child: _cartPanel(state)),
+                SizedBox(width: cartWidth, child: _cartPanel(state)),
               ],
             )
           : productsPane,
@@ -1081,8 +1145,18 @@ class _PosScreenState extends State<PosScreen> {
           ? null
           : FloatingActionButton.extended(
               icon: const Icon(Icons.shopping_cart_outlined),
-              label: Text(
-                  '${s.cart} (${formatQty(_cart.length)}) · ${formatMmk(cartTotal, state.settings.currencyLabel)}'),
+              // Cap + scale the label so a large cart total cannot
+              // overflow the FAB on a 320dp phone.
+              label: ConstrainedBox(
+                constraints:
+                    BoxConstraints(maxWidth: screenWidth - 140),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                      '${s.cart} (${formatQty(_cart.length)}) · ${formatMmk(cartTotal, state.settings.currencyLabel)}',
+                      maxLines: 1),
+                ),
+              ),
               onPressed: () => _scaffoldKey.currentState?.openEndDrawer(),
             ),
     );

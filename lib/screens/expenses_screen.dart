@@ -5,6 +5,23 @@ import '../models/models.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 
+/// Small inset on compact screens so dialogs stay usable at 320dp
+/// (the default 40dp inset leaves only ~192dp of content there).
+EdgeInsets _dialogInset(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 400
+        ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
+        : const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
+
+/// Caps a trailing amount so a long MMK value can never push the
+/// title out of the row; it scales down instead of overflowing.
+Widget _moneyCap(Widget child, [double maxWidth = 140]) => ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerRight,
+          child: child),
+    );
+
 /// Quick-pick expense categories (free text is also allowed).
 const _quickCategories = <String>[
   'ဆိုင်ငှားခ',
@@ -61,9 +78,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
+          insetPadding: _dialogInset(ctx),
           title: Text(s.addExpense),
-          content: SizedBox(
-            width: 420,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -75,7 +93,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     children: [
                       for (final name in _quickCategories)
                         ChoiceChip(
-                          label: Text(name),
+                          label: Text(name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis),
                           selected: category.text.trim() == name,
                           onSelected: (_) =>
                               setLocal(() => category.text = name),
@@ -107,7 +127,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     children: [
                       for (final m in methods)
                         ChoiceChip(
-                          label: Text(m.label(s.en)),
+                          label: Text(m.label(s.en),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis),
                           selected: method == m,
                           onSelected: (_) => setLocal(() => method = m),
                         ),
@@ -188,10 +210,13 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       _future = _load(state);
     }
     return Scaffold(
-      appBar: AppBar(title: Text(s.expenses)),
+      appBar: AppBar(
+          title: Text(s.expenses,
+              maxLines: 1, overflow: TextOverflow.ellipsis)),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.add),
-        label: Text(s.addExpense),
+        label: Text(s.addExpense,
+            maxLines: 1, overflow: TextOverflow.ellipsis),
         onPressed: () => _addExpense(state),
       ),
       body: FutureBuilder<_ExpensesData>(
@@ -207,7 +232,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           final data = snap.data!;
           final categories = data.byCategory.entries.toList()
             ..sort((a, b) => b.value.compareTo(a.value));
-          return RefreshIndicator(
+          return Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 900),
+              child: RefreshIndicator(
             onRefresh: () async => _reload(state),
             child: ListView(
               padding: const EdgeInsets.all(16),
@@ -220,7 +249,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                       InfoRow(
                         label: s.total,
                         bold: true,
-                        value: MoneyText(data.monthTotal, label: label),
+                        value:
+                            _moneyCap(MoneyText(data.monthTotal, label: label)),
                       ),
                       if (categories.isNotEmpty) ...[
                         const Divider(),
@@ -233,7 +263,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                         for (final entry in categories)
                           InfoRow(
                             label: entry.key,
-                            value: MoneyText(entry.value, label: label),
+                            value: _moneyCap(
+                                MoneyText(entry.value, label: label)),
                           ),
                       ],
                     ],
@@ -253,10 +284,14 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                                     const Icon(Icons.payments_outlined),
                                 title: Row(
                                   children: [
-                                    Flexible(child: Text(e.category)),
+                                    Flexible(
+                                        child: Text(e.category,
+                                            maxLines: 1,
+                                            overflow:
+                                                TextOverflow.ellipsis)),
                                     if (e.isSample) ...[
                                       const SizedBox(width: 8),
-                                      Chip(label: Text(s.sample)),
+                                      SampleBadge(s.sample),
                                     ],
                                   ],
                                 ),
@@ -267,11 +302,15 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                                     if (e.note.isNotEmpty) e.note,
                                     if (e.actor.isNotEmpty) e.actor,
                                   ].join(' · '),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    MoneyText(e.amount, label: label),
+                                    _moneyCap(
+                                        MoneyText(e.amount, label: label),
+                                        110),
                                     if (state.isOwner)
                                       IconButton(
                                         tooltip: s.delete,
@@ -290,6 +329,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 ),
                 const SizedBox(height: 72),
               ],
+            ),
+              ),
             ),
           );
         },

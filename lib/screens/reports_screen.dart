@@ -99,9 +99,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
+          insetPadding: dialogInset(ctx),
+          scrollable: true,
           title: Text(s.addCashMovement),
-          content: SizedBox(
-            width: 420,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -182,7 +184,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
         alignment: Alignment.centerLeft,
         child: Chip(
             label: Text(
-                '${PaymentMethod.cash.label(s.en)} · ${formatMmk(0, state.settings.currencyLabel)}')),
+                '${PaymentMethod.cash.label(s.en)} · ${formatMmk(0, state.settings.currencyLabel)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis)),
       );
     }
     return Align(
@@ -194,7 +198,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
           for (final m in entries)
             Chip(
               label: Text(
-                  '${m.label(s.en)} · ${formatMmk(byMethod[m] ?? 0, state.settings.currencyLabel)}'),
+                  '${m.label(s.en)} · ${formatMmk(byMethod[m] ?? 0, state.settings.currencyLabel)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis),
             ),
         ],
       ),
@@ -202,29 +208,30 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   Widget _summaryBox(String label, String value, IconData icon) {
-    return Expanded(
-      child: Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, size: 20),
-              const SizedBox(height: 6),
-              Text(label,
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 20),
+            const SizedBox(height: 6),
+            Text(label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(value,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall),
-              Text(value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: Theme.of(context)
                       .textTheme
                       .titleSmall
                       ?.copyWith(fontWeight: FontWeight.bold)),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -253,14 +260,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
         final counted = parseMmk(_counted.text);
         return RefreshIndicator(
           onRefresh: () async => _reload(state),
-          child: ListView(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1100),
+              child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: FilledButton.icon(
                   icon: const Icon(Icons.payments_outlined),
-                  label: Text(s.expenses),
+                  label: Text(s.expenses,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                   style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(52)),
                   onPressed: () => Navigator.push(
@@ -272,21 +284,44 @@ class _ReportsScreenState extends State<ReportsScreen> {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                  children: [
-                    _summaryBox(s.todaySales,
-                        formatMmk(data.day.totalSales, label),
-                        Icons.trending_up_outlined),
-                    const SizedBox(width: 8),
-                    _summaryBox(s.stockValue,
-                        formatMmk(data.stockValue, label),
-                        Icons.inventory_2_outlined),
-                    const SizedBox(width: 8),
-                    _summaryBox(
-                        s.saleCount,
-                        formatQty(data.day.saleCount),
-                        Icons.receipt_long_outlined),
-                  ],
+                // Three boxes at 320dp are ~90dp each: Burmese label
+                // and MMK value both truncate. Stack full-width
+                // below 400dp available, three-across above it.
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final boxes = [
+                      _summaryBox(s.todaySales,
+                          formatMmk(data.day.totalSales, label),
+                          Icons.trending_up_outlined),
+                      _summaryBox(s.stockValue,
+                          formatMmk(data.stockValue, label),
+                          Icons.inventory_2_outlined),
+                      _summaryBox(s.saleCount,
+                          formatQty(data.day.saleCount),
+                          Icons.receipt_long_outlined),
+                    ];
+                    if (constraints.maxWidth < 400) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          boxes[0],
+                          const SizedBox(height: 8),
+                          boxes[1],
+                          const SizedBox(height: 8),
+                          boxes[2],
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: boxes[0]),
+                        const SizedBox(width: 8),
+                        Expanded(child: boxes[1]),
+                        const SizedBox(width: 8),
+                        Expanded(child: boxes[2]),
+                      ],
+                    );
+                  },
                 ),
               ),
               SectionCard(
@@ -417,13 +452,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
                             if (movement.actor.isNotEmpty) movement.actor,
                           ].join(' · '),
                         ),
-                        trailing: MoneyText(movement.amount, label: label),
+                        trailing:
+                            moneyCap(MoneyText(movement.amount, label: label)),
                       ),
                     if (state.isOwner) ...[
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
                         icon: const Icon(Icons.add),
-                        label: Text(s.addCashMovement),
+                        label: Text(s.addCashMovement,
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
                         style: OutlinedButton.styleFrom(
                             minimumSize: const Size.fromHeight(48)),
                         onPressed: () => _addCashMovement(state),
@@ -485,7 +522,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     const SizedBox(height: 8),
                     OutlinedButton.icon(
                       icon: const Icon(Icons.upload_file_outlined),
-                      label: Text(s.exportCsv),
+                      label: Text(s.exportCsv,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
                       onPressed: () => _exportSales(state),
                     ),
                   ],
@@ -516,8 +554,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                   overflow: TextOverflow.ellipsis),
                               subtitle:
                                   Text(formatQty(data.top[i].qtyBase)),
-                              trailing: MoneyText(data.top[i].revenue,
-                                  label: label),
+                              trailing: moneyCap(MoneyText(
+                                  data.top[i].revenue,
+                                  label: label)),
                             ),
                           if (data.top.length > 5)
                             TextButton(
@@ -555,20 +594,30 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                 child: Row(
                                   children: [
                                     SizedBox(
-                                        width: 76,
-                                        child: Text('${m.year}-${m.month}')),
+                                        width: 64,
+                                        child: Text('${m.year}-${m.month}',
+                                            maxLines: 1)),
                                     Expanded(
-                                      child: Text(
-                                          formatMmk(m.totalSales, label),
-                                          textAlign: TextAlign.right),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerRight,
+                                        child: Text(
+                                            formatMmk(m.totalSales, label),
+                                            maxLines: 1),
+                                      ),
                                     ),
                                     if (state.isOwner)
                                       Expanded(
-                                        child: Text(
-                                            formatMmk(m.netProfit, label),
-                                            textAlign: TextAlign.right,
-                                            style: const TextStyle(
-                                                fontWeight: FontWeight.bold)),
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerRight,
+                                          child: Text(
+                                              formatMmk(m.netProfit, label),
+                                              maxLines: 1,
+                                              style: const TextStyle(
+                                                  fontWeight:
+                                                      FontWeight.bold)),
+                                        ),
                                       ),
                                   ],
                                 ),
@@ -596,12 +645,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
                           dense: true,
                           leading: const Icon(Icons.person_outline),
                           title: Text(
-                              staff.actor.isEmpty ? s.staff : staff.actor),
+                              staff.actor.isEmpty ? s.staff : staff.actor,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis),
                           subtitle: Text(
                               '${s.saleCount}: ${formatQty(staff.saleCount)}'
                               '${state.isOwner ? ' · ${s.profit}: ${formatMmk(staff.profit, label)}' : ''}'),
-                          trailing:
-                              MoneyText(staff.totalSales, label: label),
+                          trailing: moneyCap(
+                              MoneyText(staff.totalSales, label: label)),
                         ),
                   ],
                 ),
@@ -635,8 +686,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
                               overflow: TextOverflow.ellipsis),
                           subtitle: Text(
                               '${s.stockQty}: ${formatQty(product.stockBaseQty)} ${product.baseUnit}'),
-                          trailing: MoneyText(product.retailPrice,
-                              label: label),
+                          trailing: moneyCap(MoneyText(
+                              product.retailPrice,
+                              label: label)),
                         ),
                       if (data.slow.length > 5)
                         TextButton(
@@ -649,6 +701,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 ),
               ),
             ],
+              ),
+            ),
           ),
         );
       },

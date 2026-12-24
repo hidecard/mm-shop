@@ -8,6 +8,23 @@ import '../services/label_service.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 
+/// Small inset on compact screens so dialogs stay usable at 320dp
+/// (the default 40dp inset leaves only ~192dp of content there).
+EdgeInsets _dialogInset(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 400
+        ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
+        : const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
+
+/// Caps a trailing amount so a long MMK value can never push the
+/// title/column out of the row; it scales down instead of overflowing.
+Widget _moneyCap(Widget child, [double maxWidth = 150]) => ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerRight,
+          child: child),
+    );
+
 class ProductsScreen extends StatefulWidget {
   const ProductsScreen({super.key});
 
@@ -85,21 +102,29 @@ class _ProductsScreenState extends State<ProductsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
+          insetPadding: _dialogInset(ctx),
           title: Text(s.bulkPrice),
-          content: SizedBox(
-            width: 420,
-            child: Column(
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<int?>(
+                  isExpanded: true,
                   initialValue: categoryId,
                   decoration: InputDecoration(labelText: s.category),
                   items: [
                     DropdownMenuItem<int?>(
-                        value: null, child: Text(s.allCategories)),
+                        value: null,
+                        child: Text(s.allCategories,
+                            maxLines: 1, overflow: TextOverflow.ellipsis)),
                     for (final c in _categories)
                       DropdownMenuItem<int?>(
-                          value: c.id, child: Text(c.name)),
+                          value: c.id,
+                          child: Text(c.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis)),
                   ],
                   onChanged: (v) => setLocal(() => categoryId = v),
                 ),
@@ -111,6 +136,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                   signed: true,
                 ),
               ],
+              ),
             ),
           ),
           actions: [
@@ -162,7 +188,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
     }
     try {
       await LabelService.printLabels(
-          products: products, settings: state.settings);
+          products: products, settings: state.settings, context: context);
     } catch (e) {
       if (mounted) showSnack(context, '${s.printFailed}: $e');
     }
@@ -174,18 +200,22 @@ class _ProductsScreenState extends State<ProductsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
+          insetPadding: _dialogInset(ctx),
           title: Text(s.categories),
-          content: SizedBox(
-            width: 420,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Flexible(
                   child: ListView(
                     shrinkWrap: true,
                     children: _categories
                         .map((c) => ListTile(
-                              title: Text(c.name),
+                              title: Text(c.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
                               trailing: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
@@ -223,7 +253,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 ),
                 FilledButton.icon(
                   icon: const Icon(Icons.add),
-                  label: Text(s.addCategory),
+                  label: Text(s.addCategory,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                   onPressed: () async {
                     final name = await promptText(ctx,
                         s: s, title: s.addCategory, label: s.name);
@@ -259,6 +290,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
       decoration: BoxDecoration(
           color: bg, borderRadius: BorderRadius.circular(20)),
       child: Text(text,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: Theme.of(context)
               .textTheme
               .bodySmall
@@ -286,66 +319,91 @@ class _ProductsScreenState extends State<ProductsScreen> {
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.add),
-        label: Text(s.addProduct),
+        label: Text(s.addProduct,
+            maxLines: 1, overflow: TextOverflow.ellipsis),
         onPressed: () => _openForm(state, null),
       ),
-      body: Column(
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1100),
+          child: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _search,
-                    decoration: InputDecoration(
-                        labelText: s.searchHint,
-                        prefixIcon: const Icon(Icons.search)),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ),
-                IconButton(
-                  tooltip: s.categories,
-                  icon: const Icon(Icons.category_outlined),
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
-                  onPressed: () => _manageCategories(state),
-                ),
-                IconButton(
-                  tooltip: s.printLabels,
-                  icon: const Icon(Icons.label_outlined),
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
-                  onPressed: () => _printLabels(state, visible),
-                ),
-                if (state.isOwner)
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final search = TextField(
+                  controller: _search,
+                  decoration: InputDecoration(
+                      labelText: s.searchHint,
+                      prefixIcon: const Icon(Icons.search)),
+                  onChanged: (_) => setState(() {}),
+                );
+                // Up to five 48dp icon buttons beside the search field
+                // would leave it ~48dp wide on a 320dp phone, so on
+                // compact widths the actions move to their own row.
+                final actions = <Widget>[
                   IconButton(
-                    tooltip: s.bulkPrice,
-                    icon: const Icon(Icons.percent_outlined),
+                    tooltip: s.categories,
+                    icon: const Icon(Icons.category_outlined),
                     constraints:
                         const BoxConstraints(minWidth: 48, minHeight: 48),
-                    onPressed: () => _bulkPrice(state),
-                  ),
-                if (state.isOwner) ...[
-                  IconButton(
-                    tooltip: s.exportCsv,
-                    icon: const Icon(Icons.upload_file_outlined),
-                    onPressed: () => _exportCsv(state),
+                    onPressed: () => _manageCategories(state),
                   ),
                   IconButton(
-                    tooltip: s.importCsv,
-                    icon: const Icon(Icons.file_download_outlined),
-                    onPressed: () => _importCsv(state),
+                    tooltip: s.printLabels,
+                    icon: const Icon(Icons.label_outlined),
+                    constraints:
+                        const BoxConstraints(minWidth: 48, minHeight: 48),
+                    onPressed: () => _printLabels(state, visible),
                   ),
-                ],
-              ],
+                  if (state.isOwner)
+                    IconButton(
+                      tooltip: s.bulkPrice,
+                      icon: const Icon(Icons.percent_outlined),
+                      constraints:
+                          const BoxConstraints(minWidth: 48, minHeight: 48),
+                      onPressed: () => _bulkPrice(state),
+                    ),
+                  if (state.isOwner) ...[
+                    IconButton(
+                      tooltip: s.exportCsv,
+                      icon: const Icon(Icons.upload_file_outlined),
+                      constraints:
+                          const BoxConstraints(minWidth: 48, minHeight: 48),
+                      onPressed: () => _exportCsv(state),
+                    ),
+                    IconButton(
+                      tooltip: s.importCsv,
+                      icon: const Icon(Icons.file_download_outlined),
+                      constraints:
+                          const BoxConstraints(minWidth: 48, minHeight: 48),
+                      onPressed: () => _importCsv(state),
+                    ),
+                  ],
+                ];
+                if (constraints.maxWidth < 560) {
+                  return Column(
+                    children: [
+                      search,
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: actions,
+                      ),
+                    ],
+                  );
+                }
+                return Row(
+                  children: [Expanded(child: search), ...actions],
+                );
+              },
             ),
           ),
-          SizedBox(
-            height: 52,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Row(
               children: [
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -359,7 +417,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
-                      label: Text(c.name),
+                      label: Text(c.name,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
                       selected: _categoryId == c.id,
                       onSelected: (_) => setState(() => _categoryId = c.id),
                     ),
@@ -505,7 +564,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                             ),
                                           ),
                                           const SizedBox(width: 12),
-                                          MoneyText(p.retailPrice,
+                                          _moneyCap(MoneyText(p.retailPrice,
                                               label: state
                                                   .settings.currencyLabel,
                                               style: Theme.of(context)
@@ -514,7 +573,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                                   ?.copyWith(
                                                       fontWeight:
                                                           FontWeight.bold,
-                                                      color: scheme.primary)),
+                                                      color: scheme.primary))),
                                         ],
                                       ),
                                     ),
@@ -525,6 +584,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
                           ),
           ),
         ],
+          ),
+        ),
       ),
     );
   }
@@ -706,7 +767,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         );
     return Scaffold(
       appBar: AppBar(
-        title: Text(existing == null ? s.addProduct : s.editProduct),
+        title: Text(existing == null ? s.addProduct : s.editProduct,
+            maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           if (existing != null && state.isOwner)
             IconButton(
@@ -726,7 +788,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
             ),
         ],
       ),
-      body: ListView(
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 800),
+          child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           field(_name, s.name),
@@ -735,13 +801,19 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: DropdownButtonFormField<int?>(
+              isExpanded: true,
               initialValue: _categoryId,
               decoration: InputDecoration(labelText: s.category),
               items: [
                 DropdownMenuItem<int?>(
-                    value: null, child: Text(s.allCategories)),
+                    value: null,
+                    child: Text(s.allCategories,
+                        maxLines: 1, overflow: TextOverflow.ellipsis)),
                 for (final c in widget.categories)
-                  DropdownMenuItem<int?>(value: c.id, child: Text(c.name)),
+                  DropdownMenuItem<int?>(
+                      value: c.id,
+                      child: Text(c.name,
+                          maxLines: 1, overflow: TextOverflow.ellipsis)),
               ],
               onChanged: (v) => setState(() => _categoryId = v),
             ),
@@ -749,19 +821,25 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           if (state.isOwner) field(_cost, s.costPrice, number: true),
           field(_retail, s.retailPrice, number: true),
           field(_wholesale, s.wholesalePrice, number: true),
-          Row(
-            children: [
-              Expanded(child: field(_baseUnit, s.baseUnit)),
-              const SizedBox(width: 12),
-              Expanded(child: field(_stock, s.stockQty, number: true)),
-            ],
-          ),
+          if (MediaQuery.sizeOf(context).width < 380) ...[
+            field(_baseUnit, s.baseUnit),
+            field(_stock, s.stockQty, number: true),
+          ] else
+            Row(
+              children: [
+                Expanded(child: field(_baseUnit, s.baseUnit)),
+                const SizedBox(width: 12),
+                Expanded(child: field(_stock, s.stockQty, number: true)),
+              ],
+            ),
           field(_threshold, s.lowStockThreshold, number: true),
           field(_variant, s.variant),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(s.expiryDate),
-            subtitle: Text(_expiry ?? '-'),
+            title: Text(s.expiryDate,
+                maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text(_expiry ?? '-',
+                maxLines: 1, overflow: TextOverflow.ellipsis),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -792,7 +870,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(s.active),
+            title: Text(s.active,
+                maxLines: 1, overflow: TextOverflow.ellipsis),
             value: _active,
             onChanged: (v) => setState(() => _active = v),
           ),
@@ -811,34 +890,73 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       for (var i = 0; i < _units.length; i++)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 12),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                  flex: 3,
-                                  child: TextField(
-                                    controller: _units[i].name,
-                                    decoration:
-                                        InputDecoration(labelText: s.unitName),
-                                  )),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                  flex: 2,
-                                  child: NumberField(
-                                      controller: _units[i].factor,
-                                      label: s.unitFactor)),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                  flex: 2,
-                                  child: NumberField(
-                                      controller: _units[i].price,
-                                      label: s.price)),
-                              IconButton(
-                                icon: const Icon(Icons.delete_outline),
-                                onPressed: () => setState(
-                                    () => _units.removeAt(i).dispose()),
-                              ),
-                            ],
-                          ),
+                          // Three fields + delete in one row leaves each
+                          // field ~55dp at 320dp; stack into two rows
+                          // on compact widths instead.
+                          child: MediaQuery.sizeOf(context).width < 520
+                              ? Column(
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                            child: TextField(
+                                          controller: _units[i].name,
+                                          decoration: InputDecoration(
+                                              labelText: s.unitName),
+                                        )),
+                                        IconButton(
+                                          icon: const Icon(
+                                              Icons.delete_outline),
+                                          onPressed: () => setState(() =>
+                                              _units.removeAt(i).dispose()),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                            child: NumberField(
+                                                controller: _units[i].factor,
+                                                label: s.unitFactor)),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                            child: NumberField(
+                                                controller: _units[i].price,
+                                                label: s.price)),
+                                      ],
+                                    ),
+                                  ],
+                                )
+                              : Row(
+                                  children: [
+                                    Expanded(
+                                        flex: 3,
+                                        child: TextField(
+                                          controller: _units[i].name,
+                                          decoration: InputDecoration(
+                                              labelText: s.unitName),
+                                        )),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                        flex: 2,
+                                        child: NumberField(
+                                            controller: _units[i].factor,
+                                            label: s.unitFactor)),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                        flex: 2,
+                                        child: NumberField(
+                                            controller: _units[i].price,
+                                            label: s.price)),
+                                    IconButton(
+                                      icon:
+                                          const Icon(Icons.delete_outline),
+                                      onPressed: () => setState(() =>
+                                          _units.removeAt(i).dispose()),
+                                    ),
+                                  ],
+                                ),
                         ),
                     ],
                   ),
@@ -851,10 +969,13 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                     height: 20,
                     child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.save_outlined),
-            label: Text(s.save),
+            label: Text(s.save,
+                maxLines: 1, overflow: TextOverflow.ellipsis),
             onPressed: _saving ? null : () => _save(state),
           ),
         ],
+          ),
+        ),
       ),
     );
   }

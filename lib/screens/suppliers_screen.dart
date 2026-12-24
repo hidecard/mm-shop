@@ -6,6 +6,23 @@ import '../models/models.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 
+/// Small inset on compact screens so dialogs stay usable at 320dp
+/// (the default 40dp inset leaves only ~192dp of content there).
+EdgeInsets _dialogInset(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 400
+        ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
+        : const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
+
+/// Caps a trailing amount so a long MMK value can never push the
+/// title out of the row; it scales down instead of overflowing.
+Widget _moneyCap(Widget child, [double maxWidth = 140]) => ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerRight,
+          child: child),
+    );
+
 /// Supplier list + ledger. Reached from Settings / More.
 class SuppliersScreen extends StatefulWidget {
   const SuppliersScreen({super.key});
@@ -54,10 +71,12 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        insetPadding: _dialogInset(ctx),
         title: Text(existing == null ? s.addSupplier : s.edit),
-        content: SizedBox(
-          width: 420,
-          child: Column(
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: SingleChildScrollView(
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
@@ -73,6 +92,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                   controller: address,
                   decoration: InputDecoration(labelText: s.address)),
             ],
+            ),
           ),
         ),
         actions: [
@@ -119,10 +139,12 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        insetPadding: _dialogInset(ctx),
         title: Text(s.paySupplier),
-        content: SizedBox(
-          width: 420,
-          child: Column(
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: SingleChildScrollView(
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
@@ -134,6 +156,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                   controller: note,
                   decoration: InputDecoration(labelText: s.note)),
             ],
+            ),
           ),
         ),
         actions: [
@@ -169,9 +192,11 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(supplier.name),
-        content: SizedBox(
-          width: 480,
+        insetPadding: _dialogInset(ctx),
+        title: Text(supplier.name,
+            maxLines: 1, overflow: TextOverflow.ellipsis),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -181,29 +206,37 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                   ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.phone_outlined),
-                      title: Text(supplier.phone)),
+                      title: Text(supplier.phone,
+                          maxLines: 1, overflow: TextOverflow.ellipsis)),
                 if (supplier.address.isNotEmpty)
                   ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.place_outlined),
-                      title: Text(supplier.address)),
+                      title: Text(supplier.address,
+                          maxLines: 2, overflow: TextOverflow.ellipsis)),
                 InfoRow(
                     label: s.owed,
                     bold: true,
-                    value: MoneyText(balance,
-                        label: state.settings.currencyLabel)),
+                    value: _moneyCap(MoneyText(balance,
+                        label: state.settings.currencyLabel))),
                 const Divider(),
                 Text(s.ledger, style: Theme.of(ctx).textTheme.titleMedium),
                 if (entries.isEmpty) Text(s.noData),
                 for (final e in entries)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text(e.note.isEmpty
-                        ? (e.amount >= 0 ? s.purchaseIn : s.paySupplier)
-                        : e.note),
-                    subtitle: Text('${fmtDateTime(e.createdAt)} · ${e.actor}'),
-                    trailing: MoneyText(e.amount,
-                        label: state.settings.currencyLabel),
+                    title: Text(
+                        e.note.isEmpty
+                            ? (e.amount >= 0 ? s.purchaseIn : s.paySupplier)
+                            : e.note,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
+                    subtitle: Text(
+                        '${fmtDateTime(e.createdAt)} · ${e.actor}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
+                    trailing: _moneyCap(MoneyText(e.amount,
+                        label: state.settings.currencyLabel)),
                   ),
               ],
             ),
@@ -248,13 +281,20 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
             sup.phone.contains(query))
         .toList();
     return Scaffold(
-      appBar: AppBar(title: Text(s.suppliers)),
+      appBar: AppBar(
+          title: Text(s.suppliers,
+              maxLines: 1, overflow: TextOverflow.ellipsis)),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.add),
-        label: Text(s.addSupplier),
+        label: Text(s.addSupplier,
+            maxLines: 1, overflow: TextOverflow.ellipsis),
         onPressed: () => _form(state, null),
       ),
-      body: Column(
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1000),
+          child: Column(
         children: [
           Padding(
             padding: const EdgeInsets.all(12),
@@ -289,18 +329,24 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                                       Icons.local_shipping_outlined),
                                   title: Row(
                                     children: [
-                                      Flexible(child: Text(sup.name)),
+                                      Flexible(
+                                          child: Text(sup.name,
+                                              maxLines: 1,
+                                              overflow:
+                                                  TextOverflow.ellipsis)),
                                       if (sup.isSample) ...[
                                         const SizedBox(width: 8),
-                                        Chip(label: Text(s.sample)),
+                                        SampleBadge(s.sample),
                                       ],
                                     ],
                                   ),
-                                  subtitle: Text(sup.phone),
-                                  trailing: MoneyText(sup.balance,
+                                  subtitle: Text(sup.phone,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis),
+                                  trailing: _moneyCap(MoneyText(sup.balance,
                                       label: state.settings.currencyLabel,
                                       style: const TextStyle(
-                                          fontWeight: FontWeight.bold)),
+                                          fontWeight: FontWeight.bold))),
                                   onTap: () => _detail(state, sup),
                                 );
                               },
@@ -308,6 +354,8 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                           ),
           ),
         ],
+          ),
+        ),
       ),
     );
   }

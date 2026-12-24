@@ -9,6 +9,13 @@ import '../state/app_state.dart';
 import '../widgets/common.dart';
 import 'suppliers_screen.dart';
 
+/// Small inset on compact screens so dialogs stay usable at 320dp
+/// (the default 40dp inset leaves only ~192dp of content there).
+EdgeInsets _dialogInset(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 400
+        ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
+        : const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
+
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -110,10 +117,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
+          insetPadding: _dialogInset(ctx),
           title: Text(existing == null ? s.addStaff : s.edit),
-          content: SizedBox(
-            width: 420,
-            child: Column(
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
@@ -121,11 +130,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     decoration: InputDecoration(labelText: s.name)),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<StaffRole>(
+                  isExpanded: true,
                   initialValue: role,
                   decoration: InputDecoration(labelText: s.role),
                   items: StaffRole.values
                       .map((r) => DropdownMenuItem(
-                          value: r, child: Text(r.label(s.en))))
+                          value: r,
+                          child: Text(r.label(s.en),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis)))
                       .toList(),
                   onChanged: (v) => setLocal(() => role = v ?? role),
                 ),
@@ -141,6 +154,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
               ],
+              ),
             ),
           ),
           actions: [
@@ -258,9 +272,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       : Icons.bluetooth_outlined,
                   color: _btConnected ? Colors.green : null,
                 ),
-                title: Text(savedName.isEmpty ? savedMac : savedName),
+                title: Text(savedName.isEmpty ? savedMac : savedName,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
                 subtitle: Text(
-                    '${_btConnected ? s.btConnected : s.btDisconnected} · $savedMac'),
+                    '${_btConnected ? s.btConnected : s.btDisconnected} · $savedMac',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
               ),
             OutlinedButton.icon(
               icon: _btBusy
@@ -269,7 +286,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.bluetooth_searching),
-              label: Text(s.btScan),
+              label: Text(s.btScan,
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
               style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(48)),
               onPressed: _btBusy ? null : () => _btScan(state),
@@ -282,25 +300,82 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.print_outlined),
-                title: Text(device.name),
-                subtitle: Text(device.mac),
+                title: Text(device.name,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(device.mac,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
                 trailing: device.mac == savedMac && _btConnected
                     ? const Icon(Icons.check_circle, color: Colors.green)
                     : TextButton(
+                        style: TextButton.styleFrom(
+                          padding:
+                              const EdgeInsets.symmetric(horizontal: 8),
+                          minimumSize: const Size(0, 48),
+                        ),
                         onPressed:
                             _btBusy ? null : () => _btConnect(state, device),
-                        child: Text(s.btConnect),
+                        child: Text(s.btConnect,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
                       ),
                 onTap: _btBusy ? null : () => _btConnect(state, device),
               ),
             if (savedMac.isNotEmpty) ...[
               const SizedBox(height: 8),
+              // Two icon+label buttons side by side squeeze their labels
+              // at 320dp; stack them on compact widths.
+              if (MediaQuery.sizeOf(context).width < 420) ...[
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.print_outlined),
+                  label: Text(s.testPrint,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48)),
+                  onPressed: _btBusy
+                      ? null
+                      : () async {
+                          setState(() => _btBusy = true);
+                          try {
+                            await BluetoothPrinterService.testPrint(savedMac);
+                            if (!mounted) return;
+                            setState(() => _btConnected = true);
+                            showSnack(context, s.printDone);
+                          } on StateError catch (e) {
+                            if (mounted) {
+                              showSnack(context,
+                                  printerErrorMessage(e.message, s));
+                            }
+                          } finally {
+                            if (mounted) {
+                              setState(() => _btBusy = false);
+                            }
+                          }
+                        },
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.bluetooth_disabled),
+                  label: Text(s.btDisconnect,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48)),
+                  onPressed: _btBusy
+                      ? null
+                      : () async {
+                          await BluetoothPrinterService.disconnect();
+                          if (mounted) {
+                            setState(() => _btConnected = false);
+                          }
+                        },
+                ),
+              ] else
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
                       icon: const Icon(Icons.print_outlined),
-                      label: Text(s.testPrint),
+                      label: Text(s.testPrint,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
                       style: OutlinedButton.styleFrom(
                           minimumSize: const Size.fromHeight(48)),
                       onPressed: _btBusy
@@ -330,7 +405,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Expanded(
                     child: OutlinedButton.icon(
                       icon: const Icon(Icons.bluetooth_disabled),
-                      label: Text(s.btDisconnect),
+                      label: Text(s.btDisconnect,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
                       style: OutlinedButton.styleFrom(
                           minimumSize: const Size.fromHeight(48)),
                       onPressed: _btBusy
@@ -374,7 +450,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         );
     final licence = _licence.text.trim();
-    return ListView(
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 900),
+        child: ListView(
       padding: const EdgeInsets.all(16),
       children: [
         SectionCard(
@@ -383,7 +463,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.local_shipping_outlined),
-            title: Text(s.suppliers),
+            title: Text(s.suppliers,
+                maxLines: 1, overflow: TextOverflow.ellipsis),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.push(
               context,
@@ -402,17 +483,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
               field(_phone, s.phone, keyboard: TextInputType.phone),
               field(_header, s.receiptHeader),
               field(_footer, s.receiptFooter),
-              Row(
-                children: [
-                  Expanded(
-                      child: Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: NumberField(controller: _tax, label: s.taxPercent),
-                  )),
-                  const SizedBox(width: 12),
-                  Expanded(child: field(_currency, s.currencyLabel)),
-                ],
-              ),
+              if (MediaQuery.sizeOf(context).width < 420) ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: NumberField(controller: _tax, label: s.taxPercent),
+                ),
+                field(_currency, s.currencyLabel),
+              ] else
+                Row(
+                  children: [
+                    Expanded(
+                        child: Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child:
+                          NumberField(controller: _tax, label: s.taxPercent),
+                    )),
+                    const SizedBox(width: 12),
+                    Expanded(child: field(_currency, s.currencyLabel)),
+                  ],
+                ),
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: TextField(
@@ -427,7 +516,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               OutlinedButton.icon(
                 icon: const Icon(Icons.print_outlined),
-                label: Text(s.testPrint),
+                label: Text(s.testPrint,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
                 style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(48)),
                 onPressed: () async {
@@ -447,7 +537,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 8),
               FilledButton.icon(
                 icon: const Icon(Icons.save_outlined),
-                label: Text(s.save),
+                label: Text(s.save,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
                 onPressed: () => _saveShop(state),
               ),
             ],
@@ -457,10 +548,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SectionCard(
           title: s.language,
           icon: Icons.language_outlined,
-          child: SegmentedButton<String>(
+          child: SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<String>(
+            showSelectedIcon: false,
             segments: [
-              ButtonSegment(value: 'my', label: Text(s.myanmar)),
-              ButtonSegment(value: 'en', label: Text(s.english)),
+              ButtonSegment(
+                  value: 'my',
+                  label: Text(s.myanmar,
+                      maxLines: 1, overflow: TextOverflow.ellipsis)),
+              ButtonSegment(
+                  value: 'en',
+                  label: Text(s.english,
+                      maxLines: 1, overflow: TextOverflow.ellipsis)),
             ],
             selected: {state.settings.language},
             onSelectionChanged: (v) async {
@@ -468,6 +568,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   .updateSettings(state.settings.copyWith(language: v.first));
               if (mounted) _fillFrom(state);
             },
+            ),
           ),
         ),
         if (state.isOwner)
@@ -485,8 +586,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         .map((member) => ListTile(
                               contentPadding: EdgeInsets.zero,
                               leading: const Icon(Icons.person_outline),
-                              title: Text(member.name),
-                              subtitle: Text(member.role.label(s.en)),
+                              title: Text(member.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
+                              subtitle: Text(member.role.label(s.en),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
                               trailing: const Icon(Icons.edit_outlined),
                               onTap: () => _staffForm(state, member),
                             ))
@@ -501,16 +606,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               InfoRow(
                 label: s.lastBackup,
-                value: Text(state.settings.lastBackupAt == null
-                    ? s.never
-                    : fmtDateTime(
-                        DateTime.tryParse(state.settings.lastBackupAt!) ??
-                            DateTime.now())),
+                value: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 170),
+                  child: Text(
+                      state.settings.lastBackupAt == null
+                          ? s.never
+                          : fmtDateTime(DateTime.tryParse(
+                                  state.settings.lastBackupAt!) ??
+                              DateTime.now()),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end),
+                ),
               ),
               const SizedBox(height: 8),
               FilledButton.icon(
                 icon: const Icon(Icons.upload_file_outlined),
-                label: Text(s.backupExport),
+                label: Text(s.backupExport,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
                 onPressed: () async {
                   final path =
                       await BackupService.exportDatabase(state.dbPath);
@@ -523,7 +636,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 icon: const Icon(Icons.file_download_outlined),
-                label: Text(s.backupRestore),
+                label: Text(s.backupRestore,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
                 onPressed: () async {
                   final ok = await confirmDialog(context,
                       s: s,
@@ -557,7 +671,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.delete_outline),
-                  label: Text(s.clearSampleData),
+                  label: Text(s.clearSampleData,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
                   onPressed: () async {
                     final ok = await confirmDialog(context,
                         s: s,
@@ -601,16 +716,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           : Theme.of(context).colorScheme.error,
                     ),
                     const SizedBox(width: 8),
-                    Text(isValidLicenceFormat(licence)
-                        ? s.licenceValid
-                        : s.licenceInvalid),
+                    Expanded(
+                      child: Text(isValidLicenceFormat(licence)
+                          ? s.licenceValid
+                          : s.licenceInvalid),
+                    ),
                   ],
                 ),
               ],
               const SizedBox(height: 12),
               FilledButton.icon(
                 icon: const Icon(Icons.save_outlined),
-                label: Text(s.save),
+                label: Text(s.save,
+                    maxLines: 1, overflow: TextOverflow.ellipsis),
                 onPressed: () async {
                   await state.updateSettings(
                       state.settings.copyWith(licenceKey: licence));
@@ -631,9 +749,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         .map((entry) => ListTile(
                               contentPadding: EdgeInsets.zero,
                               dense: true,
-                              title: Text(entry.action),
+                              title: Text(entry.action,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
                               subtitle: Text(
-                                  '${entry.detail}\n${entry.actor} · ${fmtDateTime(entry.createdAt)}'),
+                                  '${entry.detail}\n${entry.actor} · ${fmtDateTime(entry.createdAt)}',
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis),
                               isThreeLine: true,
                             ))
                         .toList(),
@@ -652,6 +774,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
       ],
+        ),
+      ),
     );
   }
 }
