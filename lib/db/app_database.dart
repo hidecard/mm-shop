@@ -19,7 +19,7 @@ class AppDatabase {
   /// Absolute path of the database file (used by backup/restore).
   final String path;
 
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 3;
   static const String fileName = 'mm_shop.db';
 
   static Future<AppDatabase> open() async {
@@ -88,6 +88,28 @@ class AppDatabase {
       ''');
       await batch.commit(noResult: true);
     }
+    if (oldVersion < 3) {
+      // v3: service fee on sales + staff expenses (advances).
+      final batch = db.batch();
+      batch.execute('ALTER TABLE sales ADD COLUMN service_fee_amount '
+          'INTEGER NOT NULL DEFAULT 0');
+      _addV3Tables(batch);
+      await batch.commit(noResult: true);
+    }
+  }
+
+  static void _addV3Tables(Batch batch) {
+    batch.execute('''
+      CREATE TABLE staff_expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        staff_name TEXT NOT NULL DEFAULT '',
+        amount INTEGER NOT NULL DEFAULT 0,
+        note TEXT NOT NULL DEFAULT '',
+        actor TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      )''');
+    batch.execute('CREATE INDEX idx_staff_expenses_created '
+        'ON staff_expenses(created_at)');
   }
 
   /// Tables and indexes added in schema v2. Shared by [_createSchema]
@@ -135,6 +157,10 @@ class AppDatabase {
         'CREATE INDEX idx_cash_movements_created '
         'ON cash_movements(created_at)');
   }
+
+  /// Test hook: create the current schema on an in-memory database.
+  static Future<void> createSchemaForTest(Database db) =>
+      _createSchema(db, schemaVersion);
 
   static Future<void> _createSchema(Database db, int version) async {
     final batch = db.batch();
@@ -205,6 +231,7 @@ class AppDatabase {
         subtotal INTEGER NOT NULL DEFAULT 0,
         discount_amount INTEGER NOT NULL DEFAULT 0,
         tax_amount INTEGER NOT NULL DEFAULT 0,
+        service_fee_amount INTEGER NOT NULL DEFAULT 0,
         total INTEGER NOT NULL DEFAULT 0,
         paid_amount INTEGER NOT NULL DEFAULT 0,
         change_amount INTEGER NOT NULL DEFAULT 0,
@@ -340,6 +367,7 @@ class AppDatabase {
         'CREATE INDEX idx_audit_created ON audit_log(created_at)');
 
     _addV2Tables(batch);
+    _addV3Tables(batch);
 
     await batch.commit(noResult: true);
   }
