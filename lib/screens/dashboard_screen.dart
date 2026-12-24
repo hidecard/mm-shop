@@ -309,14 +309,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 builder: (context, constraints) {
                   final w = constraints.maxWidth;
                   final columns = w >= 980 ? 4 : (w >= 620 ? 3 : 2);
-                  return GridView.count(
-                    crossAxisCount: columns,
+                  return GridView(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    mainAxisExtent:
-                        142 + 72 * (context.clampedTextScale - 1),
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      mainAxisExtent:
+                          142 + 72 * (context.clampedTextScale - 1),
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
+                    ),
                     children: [
                   if (state.isOwner)
                     _statCard(s.profit, formatMmk(data.todayProfit, label),
