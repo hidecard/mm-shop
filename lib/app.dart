@@ -10,7 +10,7 @@ class MmShopApp extends StatelessWidget {
 
   ThemeData _theme(Brightness brightness) {
     final scheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF00796B),
+      seedColor: Color(state.settings.themeColor),
       brightness: brightness,
     );
     final radius = BorderRadius.circular(16);
