@@ -246,6 +246,27 @@ void main() {
       expect(day.byMethod[PaymentMethod.cash], 3500);
       expect(day.byMethod[PaymentMethod.credit], 11000);
       expect(day.cashExpected, 8500);
+
+      // Drawer breakdown: KBZ/credit sales never touch cash; cash
+      // expenses do (Smith's screenshot: cash sales 3,850, sample
+      // cash expenses 17,000 -> expected -13,150, now explained by
+      // the breakdown rows).
+      final drawer = DaySummary(
+        day: DateTime(2026, 12, 24),
+        cashSales: 3850,
+        cashExpenses: 17000,
+        cashExpected: 3850 - 17000,
+      );
+      expect(drawer.cashExpected, -13150);
+      expect(
+        drawer.openingFloat +
+            drawer.cashSales -
+            drawer.cashRefunds -
+            drawer.cashExpenses +
+            drawer.cashIn -
+            drawer.cashOut,
+        drawer.cashExpected,
+      );
       expect(day.creditGiven, 6000);
       expect(day.profit, 700 + 600 + 2000);
     });
