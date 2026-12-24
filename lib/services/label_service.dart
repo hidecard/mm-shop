@@ -70,7 +70,7 @@ class LabelService {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(settings.shopName,
+                Text(settings.labelText.isEmpty ? settings.shopName : settings.labelText,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
@@ -140,7 +140,7 @@ class LabelService {
                       (headerImages[index]!.width ?? 1))
             else ...[
               pw.Text(
-                settings.shopName,
+                settings.labelText.isEmpty ? settings.shopName : settings.labelText,
                 maxLines: 1,
                 style:
                     const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),

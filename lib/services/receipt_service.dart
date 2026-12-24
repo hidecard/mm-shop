@@ -26,10 +26,10 @@ class ReceiptService {
 
   /// 80mm roll width; height estimated from the item count so most
   /// receipts fit one page (MultiPage flows to a second if needed).
-  static PdfPageFormat _rollFormat(int itemCount) {
+  static PdfPageFormat _rollFormat(int itemCount, [int paperMm = 80]) {
     final heightMm = 150 + itemCount * 14;
     return PdfPageFormat(
-      80 * PdfPageFormat.mm,
+      paperMm * PdfPageFormat.mm,
       heightMm * PdfPageFormat.mm,
       marginAll: 4 * PdfPageFormat.mm,
     );
@@ -77,7 +77,7 @@ class ReceiptService {
           detail: detail, settings: settings);
       if (png != null) {
         final image = pw.MemoryImage(png);
-        final widthPt = 80 * PdfPageFormat.mm;
+        final widthPt = settings.printPaperMm * PdfPageFormat.mm;
         final heightPt = widthPt * (image.height ?? 1) / (image.width ?? 1);
         final doc = pw.Document();
         doc.addPage(pw.Page(
@@ -136,8 +136,11 @@ class ReceiptService {
       pw.MultiPage(
         pageFormat: _rollFormat(
           detail.items.length + detail.payments.length + 2,
+          settings.printPaperMm,
         ),
         build: (context) => [
+          if (settings.printLogoText.isNotEmpty)
+            centered(settings.printLogoText, 14, bold: true),
           centered(settings.shopName, 16, bold: true),
           if (settings.address.isNotEmpty) centered(settings.address, 10),
           if (settings.phone.isNotEmpty) centered(settings.phone, 10),
@@ -178,6 +181,9 @@ class ReceiptService {
             ),
           if (sale.taxAmount > 0)
             row(en ? 'Tax' : 'အခွန်', money(sale.taxAmount)),
+          if (sale.serviceFeeAmount > 0)
+            row(en ? 'Service fee' : 'ဝန်ဆောင်ခ',
+                money(sale.serviceFeeAmount)),
           row(
             en ? 'TOTAL' : 'ကျသင့်ငွေ',
             money(sale.total),
@@ -226,7 +232,8 @@ class ReceiptService {
   }) async {
     await Printing.layoutPdf(
       name: 'receipt-${detail.sale.receiptNo}',
-      format: _rollFormat(detail.items.length + detail.payments.length + 2),
+      format: _rollFormat(detail.items.length + detail.payments.length + 2,
+          settings.printPaperMm),
       onLayout: (_) => buildReceiptPdf(
           detail: detail, settings: settings, context: context),
     );

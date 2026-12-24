@@ -74,14 +74,14 @@ class EscPosService {
     if (context != null && context.mounted) {
       final png = await captureReceiptPng(context,
           detail: detail, settings: settings);
-      if (png != null) rows = _rowsFromPng(png);
+      if (png != null) rows = _rowsFromPng(png, settings);
     }
     if (rows == null) {
       final pdfBytes = await ReceiptService.buildReceiptPdf(
         detail: detail,
         settings: settings,
       );
-      rows = await _rasterizeFirstPage(pdfBytes);
+      rows = await _rasterizeFirstPage(pdfBytes, settings);
     }
     final payload = BytesBuilder(copy: false)..add(escPosInit());
     for (var start = 0; start < rows.length; start += _bandRows) {
@@ -89,10 +89,9 @@ class EscPosService {
           start + _bandRows > rows.length ? rows.length : start + _bandRows;
       payload.add(packRasterRows(rows.sublist(start, end)));
     }
-    payload
-      ..add(escPosFeedLines(3))
-      ..add(escPosCut())
-      ..add(escPosDrawerKick());
+    payload.add(escPosFeedLines(3 + settings.printPaperSpacing));
+    if (settings.printCutPaper) payload.add(escPosCut());
+    payload.add(escPosDrawerKick());
     return payload.toBytes();
   }
 
@@ -134,23 +133,23 @@ class EscPosService {
   /// to the printable dot width and trimming blank paper at the end
   /// of the fixed-height roll page.
   static Future<List<List<int>>> _rasterizeFirstPage(
-    Uint8List pdfBytes,
-  ) async {
+    Uint8List pdfBytes, [ShopSettings? settings]) async {
     final raster =
         await Printing.raster(pdfBytes, pages: const [0], dpi: 203).first;
     final png = await raster.toPng();
-    return _rowsFromPng(png);
+    return _rowsFromPng(png, settings);
   }
 
   /// PNG bytes → grayscale rows capped at the printable dot width,
   /// blank tail trimmed.
-  static List<List<int>> _rowsFromPng(Uint8List png) {
+  static List<List<int>> _rowsFromPng(Uint8List png, [ShopSettings? settings]) {
     var decoded = img.decodePng(png);
     if (decoded == null) {
       throw StateError('thermal_print_failed: could not decode receipt');
     }
-    if (decoded.width > _printerDots) {
-      decoded = img.copyResize(decoded, width: _printerDots);
+    final dots = settings?.printPaperMm == 58 ? 384 : _printerDots;
+    if (decoded.width > dots) {
+      decoded = img.copyResize(decoded, width: dots);
     }
 
     final rows = <List<int>>[
