@@ -101,6 +101,16 @@ class MmShopApp extends StatelessWidget {
         contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       ),
       dividerTheme: DividerThemeData(color: scheme.outlineVariant),
+      // Safety net for any dialog without its own insetPadding: the
+      // default 40dp inset leaves only ~192dp of content at 320dp.
+      // Dialogs cap their content width themselves (420dp), so a
+      // 16dp inset cannot stretch them across a desktop window.
+      dialogTheme: DialogThemeData(
+        insetPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         shape:
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
