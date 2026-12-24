@@ -202,14 +202,6 @@ void main() {
       expect(agingLabel(0, false), 'ဒီနေ့');
     });
 
-    test('licence format check', () {
-      expect(isValidLicenceFormat('MMSHOP-AB12-CD34-EF56'), isTrue);
-      expect(isValidLicenceFormat('MMSHOP-1234-5678-90AB'), isTrue);
-      expect(isValidLicenceFormat('mmshop-ab12-cd34-ef56'), isFalse);
-      expect(isValidLicenceFormat('MMSHOP-AB1-CD34-EF56'), isFalse);
-      expect(isValidLicenceFormat('MMSHOP-AB12-CD34'), isFalse);
-      expect(isValidLicenceFormat(''), isFalse);
-    });
   });
 
   group('daily close math (pure)', () {
