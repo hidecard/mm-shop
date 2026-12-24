@@ -27,7 +27,8 @@ class Strings {
   String get cashExpenses => _t('လက်ငင်း ကုန်ကျစရိတ်', 'Cash expenses');
   String get cashRefunds => _t('လက်ငင်း ပြန်အမ်း', 'Cash refunds');
   String get search => _t('ရှာပါ', 'Search');
-  String get searchHint => _t('အမည် သို့မဟုတ် ဘားကုဒ် ရှာပါ', 'Search name or barcode');
+  String get searchHint =>
+      _t('အမည် သို့မဟုတ် ဘားကုဒ် ရှာပါ', 'Search name or barcode');
   String get barcode => _t('ဘားကုဒ်', 'Barcode');
   String get scanBarcode => _t('ဘားကုဒ် စကင်ဖတ်ပါ', 'Scan barcode');
   String get cart => _t('ဈေးခြင်း', 'Cart');
@@ -74,10 +75,12 @@ class Strings {
   String get unit => _t('ယူနစ်', 'Unit');
   String get baseUnit => _t('အခြေခံ ယူနစ်', 'Base unit');
   String get units => _t('အခြား ယူနစ်များ', 'Other units');
-  String get unitName => _t('ယူနစ် အမည် (ဥပမာ ဒါဇင်)', 'Unit name (e.g. dozen)');
+  String get unitName =>
+      _t('ယူနစ် အမည် (ဥပမာ ဒါဇင်)', 'Unit name (e.g. dozen)');
   String get unitFactor => _t('အခြေခံ ယူနစ် အရေအတွက်', 'Base units per unit');
   String get stockQty => _t('လက်ကျန် အရေအတွက်', 'Stock quantity');
-  String get lowStockThreshold => _t('လက်ကျန်နည်း သတိပေး ပမာဏ', 'Low-stock alert at');
+  String get lowStockThreshold =>
+      _t('လက်ကျန်နည်း သတိပေး ပမာဏ', 'Low-stock alert at');
   String get expiryDate => _t('သက်တမ်းကုန် ရက်', 'Expiry date');
   String get variant => _t('အမျိုးကွဲ (အရွယ်/အရောင်)', 'Variant (size/colour)');
   String get active => _t('ရောင်းချနေသည်', 'Active');
@@ -85,8 +88,9 @@ class Strings {
   String get sample => _t('နမူနာ', 'Sample');
   String get sampleData => _t('နမူနာ ဒေတာ', 'Sample data');
   String get sampleDataNote => _t(
-      'နမူနာ ဒေတာ ပါဝင်နေသည်။ စတင်အသုံးပြုရန် ဖျက်နိုင်ပါသည်။',
-      'Sample data is present. Clear it before real use.');
+    'နမူနာ ဒေတာ ပါဝင်နေသည်။ စတင်အသုံးပြုရန် ဖျက်နိုင်ပါသည်။',
+    'Sample data is present. Clear it before real use.',
+  );
   String get clearSampleData => _t('နမူနာ ဒေတာ ဖျက်ပါ', 'Clear sample data');
   String get noData => _t('ဒေတာ မရှိသေးပါ', 'No data yet');
   String get loading => _t('ဖွင့်နေသည်…', 'Loading…');
@@ -96,10 +100,12 @@ class Strings {
   String get login => _t('ဝင်ပါ', 'Sign in');
   String get logout => _t('ထွက်ပါ', 'Sign out');
   String get enterPin => _t('PIN နံပါတ် ရိုက်ပါ', 'Enter your PIN');
-  String get wrongPin => _t('PIN မှားနေသည်။ ထပ်စမ်းပါ။', 'Wrong PIN. Try again.');
+  String get wrongPin =>
+      _t('PIN မှားနေသည်။ ထပ်စမ်းပါ။', 'Wrong PIN. Try again.');
   String get samplePinHint => _t(
-      'နမူနာ PIN — ဆိုင်ရှင်: 1234 · ငွေကိုင်: 1111',
-      'Sample PINs — Owner: 1234 · Cashier: 1111');
+    'နမူနာ PIN — ဆိုင်ရှင်: 1234 · ငွေကိုင်: 1111',
+    'Sample PINs — Owner: 1234 · Cashier: 1111',
+  );
   String get owner => _t('ဆိုင်ရှင်', 'Owner');
   String get cashier => _t('ငွေကိုင်', 'Cashier');
   String get staff => _t('ဝန်ထမ်း', 'Staff');
@@ -129,12 +135,12 @@ class Strings {
   String get cartEmpty => _t('ဈေးခြင်း ဗလာ ဖြစ်နေသည်', 'Cart is empty');
   String get addToCart => _t('ဈေးခြင်းထဲ ထည့်ပါ', 'Add to cart');
   String get notFound => _t('မတွေ့ပါ', 'Not found');
-  String get productNotFound =>
-      _t('ကုန်ပစ္စည်း မတွေ့ပါ', 'Product not found');
+  String get productNotFound => _t('ကုန်ပစ္စည်း မတွေ့ပါ', 'Product not found');
   String get insufficientStock => _t('လက်ကျန် မလောက်ပါ', 'Not enough stock');
   String get overrideStock => _t(
-      'လက်ကျန်ထက် များနေသည်။ ဆက်ရောင်းမလား?',
-      'Quantity is more than stock. Sell anyway?');
+    'လက်ကျန်ထက် များနေသည်။ ဆက်ရောင်းမလား?',
+    'Quantity is more than stock. Sell anyway?',
+  );
   String get quickCash => _t('ငွေသား အမြန်', 'Quick cash');
   String get exact => _t('အတိအကျ', 'Exact');
   String get discountPercent => _t('လျှော့ဈေး %', 'Discount %');
@@ -156,8 +162,7 @@ class Strings {
   String get difference => _t('ကွာခြားမှု', 'Difference');
   String get creditGiven => _t('ပေးသော အကြွေး', 'Credit given');
   String get refunds => _t('ငွေပြန်အမ်း', 'Refunds');
-  String get byPaymentMethod =>
-      _t('ငွေပေးချေ နည်းအလိုက်', 'By payment method');
+  String get byPaymentMethod => _t('ငွေပေးချေ နည်းအလိုက်', 'By payment method');
   String get topProducts => _t('အရောင်းရဆုံး ကုန်ပစ္စည်း', 'Top products');
   String get monthlySummary => _t('လစဉ် အကျဉ်းချုပ်', 'Monthly summary');
   String get rangeSummary => _t('ကာလ အကျဉ်းချုပ်', 'Range summary');
@@ -187,19 +192,22 @@ class Strings {
   String get lastBackup => _t('နောက်ဆုံး Backup', 'Last backup');
   String get never => _t('မလုပ်ရသေးပါ', 'Never');
   String get backupReminder => _t(
-      'Backup မလုပ်တာ ကြာပါပြီ။ အခု Backup ထုတ်ပါ။',
-      'No recent backup. Export one now.');
+    'Backup မလုပ်တာ ကြာပါပြီ။ အခု Backup ထုတ်ပါ။',
+    'No recent backup. Export one now.',
+  );
   String get backupDone => _t('Backup ထုတ်ပြီးပါပြီ', 'Backup exported');
   String get restoreDone => _t('Backup ပြန်သွင်းပြီးပါပြီ', 'Backup restored');
   String get restoreWarning => _t(
-      'လက်ရှိ ဒေတာအားလုံး Backup ဖိုင်ထဲက ဒေတာဖြင့် အစားထိုးမည်။ ဆက်လုပ်မလား?',
-      'All current data will be replaced by the backup. Continue?');
+    'လက်ရှိ ဒေတာအားလုံး Backup ဖိုင်ထဲက ဒေတာဖြင့် အစားထိုးမည်။ ဆက်လုပ်မလား?',
+    'All current data will be replaced by the backup. Continue?',
+  );
   String get auditLog => _t('လုပ်ဆောင်ချက် မှတ်တမ်း', 'Audit log');
   String get licence => _t('လိုင်စင်', 'Licence');
   String get licenceKey => _t('လိုင်စင် သော့', 'Licence key');
   String get licenceNote => _t(
-      'တစ်သက်သာ လိုင်စင် — 1 device 1 key၊ အင်တာနက် မလိုပါ။ Device code ကို ပို့ပြီး key တောင်းပါ။',
-      'Lifetime licence — 1 device 1 key, no internet needed. Send your Device code to get a key.');
+    'တစ်သက်သာ လိုင်စင် — 1 device 1 key၊ အင်တာနက် မလိုပါ။ Device code ကို ပို့ပြီး key တောင်းပါ။',
+    'Lifetime licence — 1 device 1 key, no internet needed. Send your Device code to get a key.',
+  );
   String get deviceCode => _t('Device code', 'Device code');
   String get copy => _t('ကူးပါ', 'Copy');
   String get copied => _t('ကူးပြီးပါပြီ', 'Copied');
@@ -210,13 +218,15 @@ class Strings {
   String get licenceInvalid =>
       _t('လိုင်စင် key မမှန်ပါ', 'Licence key is not valid');
   String get licenceWrongDevice => _t(
-      'ဒီ key က တခြား device အတွက်ပါ — ဒီ Device code နဲ့ key အသစ် တောင်းပါ',
-      'This key is for another device — request a new key for this Device code');
+    'ဒီ key က တခြား device အတွက်ပါ — ဒီ Device code နဲ့ key အသစ် တောင်းပါ',
+    'This key is for another device — request a new key for this Device code',
+  );
   String get about => _t('အကြောင်း', 'About');
   String get version => _t('ဗားရှင်း', 'Version');
   String get offlineNote => _t(
-      'အင်တာနက် မလိုဘဲ အလုပ်လုပ်သည်။ ဒေတာ ဒီစက်ထဲမှာပဲ ရှိသည်။',
-      'Works fully offline. Data stays on this device.');
+    'အင်တာနက် မလိုဘဲ အလုပ်လုပ်သည်။ ဒေတာ ဒီစက်ထဲမှာပဲ ရှိသည်။',
+    'Works fully offline. Data stays on this device.',
+  );
   String get ownerOnly => _t('ဆိုင်ရှင်သာ လုပ်နိုင်သည်', 'Owner only');
   String get deleteConfirm => _t('ဖျက်မှာ သေချာလား?', 'Delete for sure?');
   String get saved => _t('သိမ်းပြီးပါပြီ', 'Saved');
@@ -233,10 +243,15 @@ class Strings {
   String get categories => _t('အမျိုးအစားများ', 'Categories');
   String get saleDetail => _t('အရောင်း အသေးစိတ်', 'Sale detail');
   String get actor => _t('လုပ်သူ', 'By');
+  String get cameraNotAvailable => _t(
+    'ဒီ device မှာ ကင်မရာ စကင် မရပါ။ ဘားကုဒ်ကို လက်ဖြင့် ရိုက်ထည့်ပါ။',
+    'Camera scan is not available on this device. Type the barcode manually.',
+  );
   String get torch => _t('ဓာတ်မီး', 'Torch');
   String get cameraPermission => _t(
-      'ကင်မရာ ခွင့်ပြုချက် လိုအပ်သည်။ ဆက်တင်ထဲတွင် ခွင့်ပြုပါ။',
-      'Camera permission is needed. Allow it in system settings.');
+    'ကင်မရာ ခွင့်ပြုချက် လိုအပ်သည်။ ဆက်တင်ထဲတွင် ခွင့်ပြုပါ။',
+    'Camera permission is needed. Allow it in system settings.',
+  );
   String get holdName => _t('ဈေးခြင်း အမည်', 'Cart name');
   String get selectUnit => _t('ယူနစ် ရွေးပါ', 'Select unit');
   String get editPrice => _t('ဈေးနှုန်း ပြင်ပါ', 'Edit price');
@@ -246,10 +261,12 @@ class Strings {
   // --- Expenses / net profit ---
   String get expenses => _t('ကုန်ကျစရိတ်', 'Expenses');
   String get addExpense => _t('ကုန်ကျစရိတ် ထည့်ပါ', 'Add expense');
-  String get expenseCategory => _t('ကုန်ကျစရိတ် အမျိုးအစား', 'Expense category');
+  String get expenseCategory =>
+      _t('ကုန်ကျစရိတ် အမျိုးအစား', 'Expense category');
   String get expenseCategoryHint => _t(
-      'ဥပမာ ဆိုင်ငှားခ၊ လစာ၊ မီးဖိုး (ကိုယ်တိုင်လည်း ရေးနိုင်သည်)',
-      'e.g. Rent, Salary, Electricity (or type your own)');
+    'ဥပမာ ဆိုင်ငှားခ၊ လစာ၊ မီးဖိုး (ကိုယ်တိုင်လည်း ရေးနိုင်သည်)',
+    'e.g. Rent, Salary, Electricity (or type your own)',
+  );
   String get monthExpenses => _t('ဒီလ ကုန်ကျစရိတ်', "This month's expenses");
   String get todayExpenses => _t('ယနေ့ ကုန်ကျစရိတ်', "Today's expenses");
   String get byCategory => _t('အမျိုးအစား အလိုက်', 'By category');
@@ -267,66 +284,82 @@ class Strings {
   String get pointsRedeemed => _t('သုံးသော အမှတ်', 'Points redeemed');
   String get pointsValue => _t('အမှတ် တန်ဖိုး', 'Points value');
   String get creditLimitExceeded => _t(
-      'အကြွေး ကန့်သတ် ပမာဏ ကျော်နေသည်။ ရောင်း၍ မရပါ။',
-      'Credit limit exceeded. Sale not allowed.');
+    'အကြွေး ကန့်သတ် ပမာဏ ကျော်နေသည်။ ရောင်း၍ မရပါ။',
+    'Credit limit exceeded. Sale not allowed.',
+  );
   // --- Stocktake / reorder / bulk price / labels ---
   String get stocktake => _t('လက်ကျန် ရေတွက်ပါ', 'Stocktake');
   String get countedQty => _t('ရေတွက်ရသော အရေအတွက်', 'Counted quantity');
   String get systemQty => _t('စာရင်းရှိ အရေအတွက်', 'System quantity');
   String get variance => _t('ကွာခြားမှု', 'Variance');
-  String get applyStocktake =>
-      _t('ရေတွက်မှု အတည်ပြုပါ', 'Apply stocktake');
+  String get applyStocktake => _t('ရေတွက်မှု အတည်ပြုပါ', 'Apply stocktake');
   String get stocktakeConfirm => _t(
-      'ကွာခြားသော ကုန်ပစ္စည်းများ၏ လက်ကျန်ကို ရေတွက်ထားသည့်အတိုင်း ပြင်မည်။ ဆက်လုပ်မလား?',
-      'Stock of changed products will be set to the counted quantity. Continue?');
+    'ကွာခြားသော ကုန်ပစ္စည်းများ၏ လက်ကျန်ကို ရေတွက်ထားသည့်အတိုင်း ပြင်မည်။ ဆက်လုပ်မလား?',
+    'Stock of changed products will be set to the counted quantity. Continue?',
+  );
   String get reorder => _t('ပြန်မှာရန်', 'Reorder');
-  String get suggestedQty => _t('မှာရန် အကြံပြု အရေအတွက်', 'Suggested quantity');
+  String get suggestedQty =>
+      _t('မှာရန် အကြံပြု အရေအတွက်', 'Suggested quantity');
   String get bulkPrice => _t('ဈေးနှုန်း အစုလိုက် ပြင်ပါ', 'Bulk price change');
-  String get percentChange => _t('ရာခိုင်နှုန်း ပြောင်းလဲမှု (+/- %)', 'Change (+/- %)');
+  String get percentChange =>
+      _t('ရာခိုင်နှုန်း ပြောင်းလဲမှု (+/- %)', 'Change (+/- %)');
   String get bulkPriceConfirm => _t(
-      'ရွေးထားသော ကုန်ပစ္စည်းများ၏ ဈေးနှုန်းကို ပြောင်းမည်။ ဆက်လုပ်မလား?',
-      'Prices of the selected products will change. Continue?');
-  String get productsUpdated => _t('ကုန်ပစ္စည်း ပြင်ပြီးပါပြီ', 'Products updated');
+    'ရွေးထားသော ကုန်ပစ္စည်းများ၏ ဈေးနှုန်းကို ပြောင်းမည်။ ဆက်လုပ်မလား?',
+    'Prices of the selected products will change. Continue?',
+  );
+  String get productsUpdated =>
+      _t('ကုန်ပစ္စည်း ပြင်ပြီးပါပြီ', 'Products updated');
   String get printLabels => _t('အညွှန်း ပုံနှိပ်ပါ', 'Print labels');
   String get shareLabels => _t('အညွှန်း မျှဝေပါ', 'Share labels');
   // --- Thermal printer ---
   String get thermalPrint => _t('Thermal ပုံနှိပ်ပါ', 'Thermal print');
   String get printerIp => _t('ပုံနှိပ်စက် IP လိပ်စာ', 'Printer IP address');
   String get printerIpHint => _t(
-      'ဥပမာ 192.168.1.50 (Thermal ပုံနှိပ်စက်၊ port 9100)',
-      'e.g. 192.168.1.50 (thermal printer, port 9100)');
+    'ဥပမာ 192.168.1.50 (Thermal ပုံနှိပ်စက်၊ port 9100)',
+    'e.g. 192.168.1.50 (thermal printer, port 9100)',
+  );
   String get testPrint => _t('စမ်းသပ် ပုံနှိပ်ပါ', 'Test print');
-  String get printFailed =>
-      _t('ပုံနှိပ်၍ မရပါ။ ပုံနှိပ်စက် စစ်ပါ။', 'Printing failed. Check the printer.');
+  String get printFailed => _t(
+    'ပုံနှိပ်၍ မရပါ။ ပုံနှိပ်စက် စစ်ပါ။',
+    'Printing failed. Check the printer.',
+  );
   String get printDone => _t('ပုံနှိပ်ပြီးပါပြီ', 'Printed');
   String get noPrinter => _t(
-      'ချိတ်ဆက်ထားသော ပုံနှိပ်စက် မရှိပါ။ ပုံနှိပ်စက် ချိတ်ပါ၊ PDF သိမ်းပါ၊ သို့မဟုတ် မျှဝေပါ။',
-      'No printer is connected. Connect a printer, save the PDF, or share it.');
+    'ချိတ်ဆက်ထားသော ပုံနှိပ်စက် မရှိပါ။ ပုံနှိပ်စက် ချိတ်ပါ၊ PDF သိမ်းပါ၊ သို့မဟုတ် မျှဝေပါ။',
+    'No printer is connected. Connect a printer, save the PDF, or share it.',
+  );
   String get connectPrinter => _t('ပုံနှိပ်စက် ချိတ်ပါ', 'Connect printer');
   String get savePdf => _t('PDF သိမ်းပါ', 'Save PDF');
   String get printer => _t('ပုံနှိပ်စက်', 'Printer');
   String get bluetoothPrinter =>
       _t('Bluetooth ပုံနှိပ်စက်', 'Bluetooth printer');
-  String get btAndroidOnly => _t('Bluetooth ပုံနှိပ်စက်သည် Android တွင်သာ ရသည်',
-      'Bluetooth printer is available on Android only');
+  String get btAndroidOnly => _t(
+    'Bluetooth ပုံနှိပ်စက်သည် Android တွင်သာ ရသည်',
+    'Bluetooth printer is available on Android only',
+  );
   String get btScan => _t('Bluetooth စက်များ ရှာပါ', 'Find Bluetooth devices');
   String get btPairedHint => _t(
-      'ပုံနှိပ်စက်ကို ဖုန်း Bluetooth setting တွင် အရင် pair လုပ်ထားပါ',
-      'Pair the printer in phone Bluetooth settings first');
-  String get btNoneFound => _t('Pair လုပ်ထားသော စက် မတွေ့ပါ',
-      'No paired devices found');
+    'ပုံနှိပ်စက်ကို ဖုန်း Bluetooth setting တွင် အရင် pair လုပ်ထားပါ',
+    'Pair the printer in phone Bluetooth settings first',
+  );
+  String get btNoneFound =>
+      _t('Pair လုပ်ထားသော စက် မတွေ့ပါ', 'No paired devices found');
   String get btConnected => _t('ချိတ်ဆက်ပြီး', 'Connected');
   String get btDisconnected => _t('မချိတ်ဆက်ရသေး', 'Not connected');
   String get btConnect => _t('ချိတ်ဆက်ပါ', 'Connect');
   String get btDisconnect => _t('ဖြုတ်ပါ', 'Disconnect');
-  String get btOff => _t('Bluetooth ပိတ်ထားသည်။ ဖွင့်ပေးပါ။',
-      'Bluetooth is off. Please turn it on.');
+  String get btOff => _t(
+    'Bluetooth ပိတ်ထားသည်။ ဖွင့်ပေးပါ။',
+    'Bluetooth is off. Please turn it on.',
+  );
   String get btPermission => _t(
-      'Bluetooth ခွင့်ပြုချက် လိုသည်။ ခွင့်ပြုပေးပါ။',
-      'Bluetooth permission is needed. Please allow it.');
+    'Bluetooth ခွင့်ပြုချက် လိုသည်။ ခွင့်ပြုပေးပါ။',
+    'Bluetooth permission is needed. Please allow it.',
+  );
   String get btFailed => _t(
-      'Bluetooth ပုံနှိပ်စက် ချိတ်မရပါ။ စက်ဖွင့်ထားပြီး pair လုပ်ထားတာ စစ်ပါ။',
-      'Could not connect to Bluetooth printer. Check it is on and paired.');
+    'Bluetooth ပုံနှိပ်စက် ချိတ်မရပါ။ စက်ဖွင့်ထားပြီး pair လုပ်ထားတာ စစ်ပါ။',
+    'Could not connect to Bluetooth printer. Check it is on and paired.',
+  );
   String get last7Days => _t('နောက်ဆုံး ၇ ရက် အရောင်း', 'Last 7 days sales');
   String get newSale => _t('အရောင်း အသစ်', 'New sale');
   String get outOfStock => _t('ကုန်ပြီ', 'Out of stock');
@@ -342,14 +375,16 @@ class Strings {
       _t('ငွေသား အဝင်အထွက် ထည့်ပါ', 'Add cash movement');
   // --- Reports extras ---
   String get staffSales => _t('ဝန်ထမ်း အလိုက် အရောင်း', 'Sales by staff');
-  String get slowProducts => _t('အရောင်းနှေး ကုန်ပစ္စည်း', 'Slow-moving products');
+  String get slowProducts =>
+      _t('အရောင်းနှေး ကုန်ပစ္စည်း', 'Slow-moving products');
   String get purchaseHistory => _t('ဝယ်ယူမှု မှတ်တမ်း', 'Purchase history');
   // --- v1.3 SAS parity ---
   String get unitsList => _t('ယူနစ်များ', 'Units');
   String get unitConversion => _t('ယူနစ် ချိတ်ဆက်မှု', 'Unit conversion');
   String get expiryList => _t('ကုန်စည် သက်တမ်းများ', 'Expiry dates');
   String get noExpiryDate => _t('သက်တမ်း မရှိပါ', 'No expire date');
-  String get purchasePriceList => _t('ကုန်စည် အဝယ်တန်ဖိုး', 'Purchase price list');
+  String get purchasePriceList =>
+      _t('ကုန်စည် အဝယ်တန်ဖိုး', 'Purchase price list');
   String get stockValueList => _t('လက်ကျန် တန်ဖိုး စာရင်း', 'Stock value list');
   String get receivables => _t('ရရန်ရှိသည်များ', 'Receivables');
   String get payables => _t('ပေးရန်ရှိသည်များ', 'Payables');
@@ -360,13 +395,20 @@ class Strings {
   String get purchaseReport => _t('အဝယ် အစီရင်ခံစာ', 'Purchase report');
   String get profitReport => _t('အမြတ် စာရင်း', 'Profit report');
   String get allReports => _t('အစီရင်ခံစာများ', 'Reports');
-  String get byProductValue => _t('ကုန်ပစ္စည်း အလိုက် (တန်ဖိုး)', 'By product (value)');
-  String get byProductQty => _t('ကုန်ပစ္စည်း အလိုက် (အရေအတွက်)', 'By product (qty)');
-  String get byCustomerValue => _t('ဖောက်သည် အလိုက် (တန်ဖိုး)', 'By customer (value)');
-  String get byCustomerCount => _t('ဖောက်သည် အလိုက် (ဘောက်ချာ)', 'By customer (vouchers)');
-  String get bySupplierValue => _t('ပစ္စည်းသွင်းသူ အလိုက် (တန်ဖိုး)', 'By supplier (value)');
-  String get bySupplierCount => _t('ပစ္စည်းသွင်းသူ အလိုက် (ဘောက်ချာ)', 'By supplier (vouchers)');
-  String get byProductProfit => _t('ကုန်ပစ္စည်း အလိုက် အမြတ်', 'Profit by product');
+  String get byProductValue =>
+      _t('ကုန်ပစ္စည်း အလိုက် (တန်ဖိုး)', 'By product (value)');
+  String get byProductQty =>
+      _t('ကုန်ပစ္စည်း အလိုက် (အရေအတွက်)', 'By product (qty)');
+  String get byCustomerValue =>
+      _t('ဖောက်သည် အလိုက် (တန်ဖိုး)', 'By customer (value)');
+  String get byCustomerCount =>
+      _t('ဖောက်သည် အလိုက် (ဘောက်ချာ)', 'By customer (vouchers)');
+  String get bySupplierValue =>
+      _t('ပစ္စည်းသွင်းသူ အလိုက် (တန်ဖိုး)', 'By supplier (value)');
+  String get bySupplierCount =>
+      _t('ပစ္စည်းသွင်းသူ အလိုက် (ဘောက်ချာ)', 'By supplier (vouchers)');
+  String get byProductProfit =>
+      _t('ကုန်ပစ္စည်း အလိုက် အမြတ်', 'Profit by product');
   String get byDate => _t('ရက်စွဲ အလိုက်', 'By date');
   String get byMonth => _t('လ အလိုက်', 'By month');
   String get byYear => _t('နှစ် အလိုက်', 'By year');
@@ -388,9 +430,12 @@ class Strings {
   String get totalPurchases => _t('စုစုပေါင်း အဝယ်', 'Total purchases');
   String get serviceFee => _t('ဝန်ဆောင်ခ', 'Service fee');
   String get serviceFeePercent => _t('ဝန်ဆောင်ခ %', 'Service fee %');
-  String get grossProfit1 => _t('အမြတ် ၁ (ကုန်ပစ္စည်း အမြတ်)', 'Gross profit 1 (product)');
-  String get grossProfit2 => _t('အမြတ် ၂ (လျှော့ဈေး နုတ်ပြီး)', 'Gross profit 2 (−discount)');
-  String get grossProfit3 => _t('အမြတ် ၃ (စရိတ် နုတ်ပြီး)', 'Gross profit 3 (−expenses)');
+  String get grossProfit1 =>
+      _t('အမြတ် ၁ (ကုန်ပစ္စည်း အမြတ်)', 'Gross profit 1 (product)');
+  String get grossProfit2 =>
+      _t('အမြတ် ၂ (လျှော့ဈေး နုတ်ပြီး)', 'Gross profit 2 (−discount)');
+  String get grossProfit3 =>
+      _t('အမြတ် ၃ (စရိတ် နုတ်ပြီး)', 'Gross profit 3 (−expenses)');
   String get allCashiers => _t('ငွေကိုင် အားလုံး', 'All cashiers');
   String get dateRange => _t('ရက် အပိုင်းအခြား', 'Date range');
   String get voucherCount => _t('ဘောက်ချာ အရေအတွက်', 'Vouchers');
@@ -412,7 +457,10 @@ class Strings {
   String get users => _t('အသုံးပြုသူများ', 'Users');
   String get aboutLicence => _t('အကြောင်း / လိုင်စင်', 'About / Licence');
   String get wipeData => _t('ဒေတာ အားလုံး ဖျက်ပါ', 'Wipe all data');
-  String get wipeWarning => _t('ဒေတာ အားလုံး ပျက်မည်။ Owner PIN ရိုက်ပြီး အတည်ပြုပါ။', 'All data will be deleted. Enter owner PIN to confirm.');
+  String get wipeWarning => _t(
+    'ဒေတာ အားလုံး ပျက်မည်။ Owner PIN ရိုက်ပြီး အတည်ပြုပါ။',
+    'All data will be deleted. Enter owner PIN to confirm.',
+  );
   String get newVoucher => _t('ဘောက်ချာ အသစ်', 'New voucher');
   String get voucherNo => _t('ဘောက်ချာ နံပါတ်', 'Voucher no.');
   String get payFullAmount => _t('အပြည့် ပေးပါ', 'Pay full amount');
