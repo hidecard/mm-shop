@@ -466,6 +466,7 @@ class Sale {
     this.subtotal = 0,
     this.discountAmount = 0,
     this.taxAmount = 0,
+    this.serviceFeeAmount = 0,
     this.total = 0,
     this.paidAmount = 0,
     this.changeAmount = 0,
@@ -490,6 +491,7 @@ class Sale {
   final int subtotal;
   final int discountAmount;
   final int taxAmount;
+  final int serviceFeeAmount;
   final int total;
   final int paidAmount;
   final int changeAmount;
@@ -516,6 +518,7 @@ class Sale {
         'subtotal': subtotal,
         'discount_amount': discountAmount,
         'tax_amount': taxAmount,
+        'service_fee_amount': serviceFeeAmount,
         'total': total,
         'paid_amount': paidAmount,
         'change_amount': changeAmount,
@@ -538,6 +541,7 @@ class Sale {
         subtotal: _int(map['subtotal']),
         discountAmount: _int(map['discount_amount']),
         taxAmount: _int(map['tax_amount']),
+        serviceFeeAmount: _int(map['service_fee_amount']),
         total: _int(map['total']),
         paidAmount: _int(map['paid_amount']),
         changeAmount: _int(map['change_amount']),
@@ -1020,9 +1024,31 @@ class ShopSettings {
     this.receiptHeader = '',
     this.receiptFooter = 'ကျေးဇူးတင်ပါသည်',
     this.taxPercent = 0,
+    this.serviceFeePercent = 0,
+    this.featureDiscount = true,
+    this.featureTax = true,
+    this.featureServiceFee = false,
+    this.featureCustomer = true,
+    this.featureSupplier = true,
+    this.featureCategory = true,
+    this.featureUnit = true,
+    this.featureLabel = true,
+    this.featureExpiry = true,
+    this.barcodeScanner = true,
+    this.tableMode = false,
+    this.tableCount = 10,
+    this.themeColor = 0xFF00796B,
+    this.printPaperMm = 80,
+    this.printFontScale = 100,
+    this.printLineSpacing = 100,
+    this.printPaperSpacing = 0,
+    this.printCutPaper = true,
+    this.printLogoText = '',
+    this.labelText = '',
     this.currencyLabel = 'MMK',
     this.language = 'my',
     this.licenceKey = '',
+    this.deviceCode = '',
     this.printerIp = '',
     this.btPrinterMac = '',
     this.btPrinterName = '',
@@ -1038,11 +1064,36 @@ class ShopSettings {
 
   /// Commercial tax percent applied at checkout (0 = no tax).
   final int taxPercent;
+  final int serviceFeePercent;
+  final bool featureDiscount;
+  final bool featureTax;
+  final bool featureServiceFee;
+  final bool featureCustomer;
+  final bool featureSupplier;
+  final bool featureCategory;
+  final bool featureUnit;
+  final bool featureLabel;
+  final bool featureExpiry;
+  final bool barcodeScanner;
+  final bool tableMode;
+  final int tableCount;
+  final int themeColor;
+  final int printPaperMm;
+  final int printFontScale;
+  final int printLineSpacing;
+  final int printPaperSpacing;
+  final bool printCutPaper;
+  final String printLogoText;
+  final String labelText;
   final String currencyLabel;
 
   /// 'my' (Burmese) or 'en' (English).
   final String language;
   final String licenceKey;
+
+  /// Stable per-install Device code for the 1-device-1-key licence
+  /// ('' until first run generates it; reinstall = new code).
+  final String deviceCode;
 
   /// LAN receipt-printer IP address ('' = no network printer set).
   final String printerIp;
@@ -1067,9 +1118,31 @@ class ShopSettings {
     String? receiptHeader,
     String? receiptFooter,
     int? taxPercent,
+    int? serviceFeePercent,
+    bool? featureDiscount,
+    bool? featureTax,
+    bool? featureServiceFee,
+    bool? featureCustomer,
+    bool? featureSupplier,
+    bool? featureCategory,
+    bool? featureUnit,
+    bool? featureLabel,
+    bool? featureExpiry,
+    bool? barcodeScanner,
+    bool? tableMode,
+    int? tableCount,
+    int? themeColor,
+    int? printPaperMm,
+    int? printFontScale,
+    int? printLineSpacing,
+    int? printPaperSpacing,
+    bool? printCutPaper,
+    String? printLogoText,
+    String? labelText,
     String? currencyLabel,
     String? language,
     String? licenceKey,
+    String? deviceCode,
     String? printerIp,
     String? btPrinterMac,
     String? btPrinterName,
@@ -1083,9 +1156,31 @@ class ShopSettings {
         receiptHeader: receiptHeader ?? this.receiptHeader,
         receiptFooter: receiptFooter ?? this.receiptFooter,
         taxPercent: taxPercent ?? this.taxPercent,
+        serviceFeePercent: serviceFeePercent ?? this.serviceFeePercent,
+        featureDiscount: featureDiscount ?? this.featureDiscount,
+        featureTax: featureTax ?? this.featureTax,
+        featureServiceFee: featureServiceFee ?? this.featureServiceFee,
+        featureCustomer: featureCustomer ?? this.featureCustomer,
+        featureSupplier: featureSupplier ?? this.featureSupplier,
+        featureCategory: featureCategory ?? this.featureCategory,
+        featureUnit: featureUnit ?? this.featureUnit,
+        featureLabel: featureLabel ?? this.featureLabel,
+        featureExpiry: featureExpiry ?? this.featureExpiry,
+        barcodeScanner: barcodeScanner ?? this.barcodeScanner,
+        tableMode: tableMode ?? this.tableMode,
+        tableCount: tableCount ?? this.tableCount,
+        themeColor: themeColor ?? this.themeColor,
+        printPaperMm: printPaperMm ?? this.printPaperMm,
+        printFontScale: printFontScale ?? this.printFontScale,
+        printLineSpacing: printLineSpacing ?? this.printLineSpacing,
+        printPaperSpacing: printPaperSpacing ?? this.printPaperSpacing,
+        printCutPaper: printCutPaper ?? this.printCutPaper,
+        printLogoText: printLogoText ?? this.printLogoText,
+        labelText: labelText ?? this.labelText,
         currencyLabel: currencyLabel ?? this.currencyLabel,
         language: language ?? this.language,
         licenceKey: licenceKey ?? this.licenceKey,
+        deviceCode: deviceCode ?? this.deviceCode,
         printerIp: printerIp ?? this.printerIp,
         btPrinterMac: btPrinterMac ?? this.btPrinterMac,
         btPrinterName: btPrinterName ?? this.btPrinterName,
@@ -1374,3 +1469,24 @@ class ReorderItem {
   final Product product;
   final int suggestedQty;
 }
+
+// --- v1.3 SAS-parity report/catalog models ---
+class StaffExpense {
+  const StaffExpense({this.id, required this.staffName, required this.amount, this.note = '', this.actor = '', required this.createdAt});
+  final int? id; final String staffName; final int amount; final String note; final String actor; final DateTime createdAt;
+  Map<String, Object?> toMap() => {if (id != null) 'id': id, 'staff_name': staffName, 'amount': amount, 'note': note, 'actor': actor, 'created_at': createdAt.toIso8601String()};
+  factory StaffExpense.fromMap(Map<String, Object?> m) => StaffExpense(id: _intOrNull(m['id']), staffName: _str(m['staff_name']), amount: _int(m['amount']), note: _str(m['note']), actor: _str(m['actor']), createdAt: _date(m['created_at']));
+}
+class CategorySummary { const CategorySummary({required this.category, this.productCount = 0, this.stockValue = 0}); final Category category; final int productCount; final int stockValue; }
+class UnitSummary { const UnitSummary({required this.name, this.itemCount = 0, this.conversionNote = ''}); final String name; final int itemCount; final String conversionNote; }
+class PersonBalance { const PersonBalance({required this.id, required this.name, this.phone = '', this.amount = 0, this.itemCount = 0}); final int id; final String name; final String phone; final int amount; final int itemCount; }
+class DailyTotal { const DailyTotal({required this.day, this.total = 0, this.count = 0}); final DateTime day; final int total; final int count; }
+class BreakdownRow { const BreakdownRow({required this.label, this.value = 0, this.count = 0}); final String label; final int value; final int count; }
+class SalesBreakdown { const SalesBreakdown({this.last7 = const [], this.byProductValue = const [], this.byProductQty = const [], this.byProductProfit = const [], this.byCustomerValue = const [], this.byCustomerCount = const [], this.byDay = const [], this.byMonth = const [], this.byYear = const []}); final List<int> last7; final List<BreakdownRow> byProductValue; final List<BreakdownRow> byProductQty; final List<BreakdownRow> byProductProfit; final List<BreakdownRow> byCustomerValue; final List<BreakdownRow> byCustomerCount; final List<BreakdownRow> byDay; final List<BreakdownRow> byMonth; final List<BreakdownRow> byYear; }
+class PurchaseBreakdown { const PurchaseBreakdown({this.last7 = const [], this.byProductValue = const [], this.byProductQty = const [], this.bySupplierValue = const [], this.bySupplierCount = const []}); final List<int> last7; final List<BreakdownRow> byProductValue; final List<BreakdownRow> byProductQty; final List<BreakdownRow> bySupplierValue; final List<BreakdownRow> bySupplierCount; }
+/// Profit formulas (completed sales in range; purchases/expenses in range;
+/// receivables/payables are current outstanding balances):
+/// gross1 = SUM(sale_items line_total - qty*unit_factor*cost) [= profit_estimate + discount]
+/// gross2 = gross1 - discount; gross3 = gross2 - expenses - staffExpenses;
+/// net = gross3 + serviceFee. Tax excluded (not shop income).
+class ProfitReport { const ProfitReport({this.totalSales = 0, this.totalPurchases = 0, this.receivables = 0, this.payables = 0, this.discount = 0, this.serviceFee = 0, this.expenses = 0, this.staffExpenses = 0, this.grossProfit1 = 0, this.grossProfit2 = 0, this.grossProfit3 = 0, this.netProfit = 0}); final int totalSales; final int totalPurchases; final int receivables; final int payables; final int discount; final int serviceFee; final int expenses; final int staffExpenses; final int grossProfit1; final int grossProfit2; final int grossProfit3; final int netProfit; }
