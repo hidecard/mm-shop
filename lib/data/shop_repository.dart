@@ -1828,6 +1828,9 @@ class ShopRepository {
       openingFloat: openingFloat,
       cashIn: cashIn,
       cashOut: cashOut,
+      cashSales: _sumInt(cashPayments, 'v'),
+      cashRefunds: _sumInt(cashRefunds, 'v'),
+      cashExpenses: _sumInt(cashExpenses, 'v'),
     );
   }
 
