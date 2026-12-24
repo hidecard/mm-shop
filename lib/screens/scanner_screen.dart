@@ -54,7 +54,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
       body: MobileScanner(
         controller: _controller,
         onDetect: _onDetect,
-        errorBuilder: (context, error, child) => Center(
+        errorBuilder: (context, error) => Center(
           child: Padding(
             padding: const EdgeInsets.all(32),
             child: Column(
