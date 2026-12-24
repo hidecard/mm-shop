@@ -4,6 +4,46 @@ import 'package:flutter/services.dart';
 import '../domain/money.dart';
 import '../l10n/strings.dart';
 
+/// Responsive breakpoints (dp): compact < 600 (phones), medium < 1024
+/// (foldables / tablets), expanded >= 1024 (large tablet / desktop).
+enum ScreenSize { compact, medium, expanded }
+
+extension ResponsiveContext on BuildContext {
+  double get screenWidth => MediaQuery.sizeOf(this).width;
+  double get screenHeight => MediaQuery.sizeOf(this).height;
+  ScreenSize get screenSize => screenWidth < 600
+      ? ScreenSize.compact
+      : screenWidth < 1024
+          ? ScreenSize.medium
+          : ScreenSize.expanded;
+  bool get isCompact => screenSize == ScreenSize.compact;
+
+  /// Text scale clamped to the range fixed-height layouts are tuned
+  /// for, so tile/card extents can grow with larger system fonts
+  /// (verified by arithmetic up to 1.3x) instead of overflowing.
+  double get clampedTextScale {
+    final s = MediaQuery.textScalerOf(this).scale(1);
+    return s < 1 ? 1 : (s > 1.3 ? 1.3 : s);
+  }
+}
+
+/// Small dialog inset on compact screens so dialogs stay usable at
+/// 320dp (the default 40dp inset leaves only ~192dp of content).
+EdgeInsets dialogInset(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 400
+        ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
+        : const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
+
+/// Caps a trailing amount so a long MMK value can never push the
+/// title out of its row; it scales down instead of overflowing.
+Widget moneyCap(Widget child, [double maxWidth = 160]) => ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerRight,
+          child: child),
+    );
+
 /// Money in integer MMK, formatted through [formatMmk].
 class MoneyText extends StatelessWidget {
   final int amount;
@@ -14,7 +54,8 @@ class MoneyText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = label == null ? formatMmk(amount) : formatMmk(amount, label!);
-    return Text(text, style: style);
+    return Text(text,
+        style: style, maxLines: 1, overflow: TextOverflow.ellipsis);
   }
 }
 
@@ -50,7 +91,7 @@ class SectionCard extends StatelessWidget {
                   child: Text(title,
                       style: Theme.of(context).textTheme.titleMedium),
                 ),
-                ?trailing,
+                if (trailing != null) Flexible(child: trailing!),
               ],
             ),
             const SizedBox(height: 12),
@@ -77,22 +118,29 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 56, color: Theme.of(context).colorScheme.outline),
-            const SizedBox(height: 12),
-            Text(message, textAlign: TextAlign.center),
-            if (actionLabel != null && onAction != null) ...[
-              const SizedBox(height: 16),
-              FilledButton(onPressed: onAction, child: Text(actionLabel!)),
-            ],
+    final content = Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 56, color: Theme.of(context).colorScheme.outline),
+          const SizedBox(height: 12),
+          Text(message, textAlign: TextAlign.center),
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(height: 16),
+            FilledButton(onPressed: onAction, child: Text(actionLabel!)),
           ],
-        ),
+        ],
       ),
+    );
+    // In a bounded but short area (landscape phone, cart drawer) the
+    // column can be taller than the space: scroll instead of
+    // overflowing. Inside a ListView the height is unbounded and a
+    // scroll view would throw, so keep the plain centred column.
+    return LayoutBuilder(
+      builder: (context, constraints) => constraints.maxHeight.isFinite
+          ? Center(child: SingleChildScrollView(child: content))
+          : Center(child: content),
     );
   }
 }
@@ -126,8 +174,14 @@ Future<bool> confirmDialog(
   final result = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
+      insetPadding: dialogInset(ctx),
+      scrollable: true,
       title: Text(title),
-      content: message == null ? null : Text(message),
+      content: message == null
+          ? null
+          : ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Text(message)),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(ctx, false), child: Text(s.cancel)),
@@ -159,21 +213,26 @@ Future<String?> promptText(
   return showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
+      insetPadding: dialogInset(ctx),
+      scrollable: true,
       title: Text(title),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        keyboardType: numeric
-            ? TextInputType.numberWithOptions(signed: signed, decimal: true)
-            : TextInputType.text,
-        inputFormatters: numeric
-            ? [
-                FilteringTextInputFormatter.allow(
-                    RegExp(signed ? r'^-?\d*\.?\d*$' : r'^\d*\.?\d*$'))
-              ]
-            : null,
-        decoration: InputDecoration(labelText: label ?? title),
-        onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: numeric
+              ? TextInputType.numberWithOptions(signed: signed, decimal: true)
+              : TextInputType.text,
+          inputFormatters: numeric
+              ? [
+                  FilteringTextInputFormatter.allow(
+                      RegExp(signed ? r'^-?\d*\.?\d*$' : r'^\d*\.?\d*$'))
+                ]
+              : null,
+          decoration: InputDecoration(labelText: label ?? title),
+          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+        ),
       ),
       actions: [
         TextButton(
@@ -250,8 +309,9 @@ class QtyStepper extends StatelessWidget {
             if (parsed != null && parsed >= min) onChanged(parsed);
           },
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
             child: Text(formatQty(value),
+                maxLines: 1,
                 style: Theme.of(context).textTheme.titleMedium),
           ),
         ),
@@ -292,6 +352,8 @@ class SampleBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
       ),
       child: Text(label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
               fontSize: 11, color: scheme.onSecondaryContainer)),
     );
@@ -316,11 +378,24 @@ class InfoRow extends StatelessWidget {
         : Theme.of(context).textTheme.bodyLarge;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Expanded(child: Text(label, style: style)),
-          DefaultTextStyle(style: style ?? const TextStyle(), child: value),
-        ],
+      // Cap the value at 55% of the row so a long MMK amount can
+      // never squeeze the label to nothing or overflow the row;
+      // money ellipsises / plain text wraps inside the cap.
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          children: [
+            Expanded(child: Text(label, style: style)),
+            const SizedBox(width: 12),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                  maxWidth: constraints.maxWidth.isFinite
+                      ? constraints.maxWidth * 0.55
+                      : double.infinity),
+              child: DefaultTextStyle(
+                  style: style ?? const TextStyle(), child: value),
+            ),
+          ],
+        ),
       ),
     );
   }

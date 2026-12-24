@@ -1,0 +1,202 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+
+import '../domain/money.dart';
+import '../models/models.dart';
+
+/// Renders [child] off-screen (overlay, far left) and captures it as
+/// PNG bytes. Flutter's text engine shapes Myanmar correctly; the
+/// `pdf` package does not (glyphs reorder/break), so receipts and
+/// labels are captured as images and embedded into the PDF / sent
+/// to thermal printers as raster.
+///
+/// Returns null on any failure so callers can fall back to the old
+/// text-PDF path instead of failing the sale.
+Future<Uint8List?> captureWidgetPng(
+  BuildContext context,
+  Widget child, {
+  required double width,
+}) async {
+  final key = GlobalKey();
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null) return null;
+  final entry = OverlayEntry(
+    builder: (_) => Positioned(
+      left: -width - 100,
+      top: 0,
+      child: MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.noScaling,
+        ),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Material(
+            color: Colors.white,
+            child: RepaintBoundary(
+              key: key,
+              child: SizedBox(width: width, child: child),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  overlay.insert(entry);
+  try {
+    // Two frames: layout/paint of the off-screen subtree.
+    await WidgetsBinding.instance.endOfFrame;
+    await WidgetsBinding.instance.endOfFrame;
+    final boundary =
+        key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    if (boundary == null || boundary.debugNeedsPaint) return null;
+    final image = await boundary.toImage(pixelRatio: 1);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    return data?.buffer.asUint8List();
+  } catch (_) {
+    return null;
+  } finally {
+    entry.remove();
+  }
+}
+
+/// 80mm receipt as a Flutter widget, 576 logical px wide = the dot
+/// width of a typical 80mm thermal head at 203dpi, so the capture
+/// prints 1:1 and embeds into an 80mm-wide PDF page.
+class ReceiptPaper extends StatelessWidget {
+  final SaleDetail detail;
+  final ShopSettings settings;
+  const ReceiptPaper({super.key, required this.detail, required this.settings});
+
+  static const double widthPx = 576;
+
+  @override
+  Widget build(BuildContext context) {
+    final sale = detail.sale;
+    final en = settings.isEnglish;
+    String money(int amount) => formatMmk(amount, settings.currencyLabel);
+
+    const base = TextStyle(color: Colors.black, fontSize: 25, height: 1.35);
+    const bold = TextStyle(
+        color: Colors.black, fontSize: 25, height: 1.35,
+        fontWeight: FontWeight.bold);
+
+    Widget row(String left, String right, {bool strong = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: Text(left, style: strong ? bold : base)),
+              const SizedBox(width: 16),
+              Text(right, style: strong ? bold : base),
+            ],
+          ),
+        );
+
+    Widget centered(String text, double size, {bool strong = false}) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Text(
+            text,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.black,
+              fontSize: size,
+              height: 1.3,
+              fontWeight: strong ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+        );
+
+    final creditLeft = detail.payments.isNotEmpty
+        ? detail.payments
+            .where((p) => p.method == PaymentMethod.credit)
+            .fold(0, (sum, p) => sum + p.amount)
+        : (sale.paymentMethod == PaymentMethod.credit &&
+                sale.paidAmount < sale.total
+            ? sale.total - sale.paidAmount
+            : 0);
+
+    String two(int v) => v.toString().padLeft(2, '0');
+    final d = sale.createdAt;
+    final dateTime =
+        '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
+
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(24, 28, 24, 36),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          centered(settings.shopName, 40, strong: true),
+          if (settings.address.isNotEmpty) centered(settings.address, 24),
+          if (settings.phone.isNotEmpty) centered(settings.phone, 24),
+          if (settings.receiptHeader.isNotEmpty)
+            centered(settings.receiptHeader, 24),
+          const Divider(color: Colors.black54, thickness: 2, height: 28),
+          row(en ? 'Receipt' : 'ဘောက်ချာ', sale.receiptNo),
+          row(en ? 'Date' : 'ရက်စွဲ', dateTime),
+          if (sale.customerName.isNotEmpty)
+            row(en ? 'Customer' : 'ဝယ်သူ', sale.customerName),
+          if (detail.payments.length > 1)
+            for (final payment in detail.payments)
+              row(payment.method.label(en), money(payment.amount))
+          else
+            row(en ? 'Payment' : 'ငွေပေးချေမှု',
+                sale.paymentMethod.label(en)),
+          if (sale.actor.isNotEmpty)
+            row(en ? 'Cashier' : 'အရောင်းဝန်ထမ်း', sale.actor),
+          const Divider(color: Colors.black54, thickness: 2, height: 28),
+          for (final item in detail.items) ...[
+            Text('${item.productName} (${item.unitName})', style: base),
+            row('  ${formatQty(item.qty)} x ${money(item.unitPrice)}',
+                money(item.lineTotal)),
+          ],
+          const Divider(color: Colors.black54, thickness: 2, height: 28),
+          row(en ? 'Subtotal' : 'စုစုပေါင်း', money(sale.subtotal)),
+          if (sale.discountAmount > 0)
+            row(en ? 'Discount' : 'လျှော့ဈေး',
+                '-${money(sale.discountAmount)}'),
+          if (sale.taxAmount > 0)
+            row(en ? 'Tax' : 'အခွန်', money(sale.taxAmount)),
+          row(en ? 'TOTAL' : 'ကျသင့်ငွေ', money(sale.total), strong: true),
+          row(en ? 'Paid' : 'ပေးငွေ', money(sale.paidAmount)),
+          if (sale.changeAmount > 0)
+            row(en ? 'Change' : 'ပြန်အမ်းငွေ', money(sale.changeAmount)),
+          if (creditLeft > 0)
+            row(en ? 'Credit left' : 'အကြွေး ကျန်', money(creditLeft),
+                strong: true),
+          if (sale.pointsEarned > 0)
+            row(en ? 'Points earned' : 'ရရှိအမှတ်',
+                '+${formatQty(sale.pointsEarned)}'),
+          if (sale.pointsRedeemed > 0)
+            row(en ? 'Points used' : 'သုံးအမှတ်',
+                '-${formatQty(sale.pointsRedeemed)}'),
+          if (sale.note.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(sale.note, style: base),
+          ],
+          const Divider(color: Colors.black54, thickness: 2, height: 28),
+          if (settings.receiptFooter.isNotEmpty)
+            centered(settings.receiptFooter, 27, strong: true),
+        ],
+      ),
+    );
+  }
+}
+
+/// Captures the receipt PNG, or null when capture is unavailable.
+Future<Uint8List?> captureReceiptPng(
+  BuildContext context, {
+  required SaleDetail detail,
+  required ShopSettings settings,
+}) =>
+    captureWidgetPng(
+      context,
+      ReceiptPaper(detail: detail, settings: settings),
+      width: ReceiptPaper.widthPx,
+    );
