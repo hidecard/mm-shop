@@ -7,6 +7,7 @@ import '../services/csv_service.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 import 'expenses_screen.dart';
+import 'report_breakdown_screens.dart';
 
 class _ReportData {
   final DaySummary day;
@@ -263,10 +264,25 @@ class _ReportsScreenState extends State<ReportsScreen> {
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1100),
+              constraints: const BoxConstraints(maxWidth: 1400),
               child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.assessment_outlined),
+                  label: Text(s.allReports,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52)),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const AllReportsScreen()),
+                  ),
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: FilledButton.icon(

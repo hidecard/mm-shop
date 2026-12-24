@@ -48,14 +48,20 @@ class ExpensesScreen extends StatefulWidget {
 
 class _ExpensesScreenState extends State<ExpensesScreen> {
   Future<_ExpensesData>? _future;
+  String? _category;
+  DateTime? _from;
+  DateTime? _to;
+  List<String> _allCategories = [];
   int _seenRevision = -1;
 
   Future<_ExpensesData> _load(AppState state) async {
     final now = DateTime.now();
-    final monthStart = DateTime(now.year, now.month, 1);
+    final from = _from ?? DateTime(now.year, now.month, 1);
+    final to = _to ?? now;
+    _allCategories = await state.repo.expenseCategories();
     final results = await Future.wait<dynamic>([
-      state.repo.listExpenses(from: monthStart, to: now, limit: 500),
-      state.repo.expensesByCategory(monthStart, now),
+      state.repo.listExpenses(from: from, to: to, category: _category),
+      state.repo.expensesByCategory(from, to),
     ]);
     return _ExpensesData(
       results[0] as List<Expense>,
@@ -241,6 +247,68 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                SectionCard(
+                  title: s.dateRange,
+                  icon: Icons.filter_alt_outlined,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DropdownButtonFormField<String?>(
+                        isExpanded: true,
+                        initialValue: _category,
+                        decoration: InputDecoration(labelText: s.expenseCategory),
+                        items: [
+                          DropdownMenuItem<String?>(
+                              value: null, child: Text(s.allCategoriesFilter)),
+                          for (final c in _allCategories)
+                            DropdownMenuItem<String?>(
+                                value: c,
+                                child: Text(c, maxLines: 1,
+                                    overflow: TextOverflow.ellipsis)),
+                        ],
+                        onChanged: (v) {
+                          _category = v;
+                          _reload(state);
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(spacing: 8, runSpacing: 8, children: [
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.calendar_month_outlined),
+                          label: Text(_from == null ? s.startDate : fmtDate(_from!)),
+                          onPressed: () async {
+                            final picked = await showDatePicker(
+                                context: context,
+                                initialDate: _from ?? DateTime.now(),
+                                firstDate: DateTime(2020),
+                                lastDate: DateTime(2100));
+                            if (picked != null) { _from = picked; _reload(state); }
+                          },
+                        ),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.calendar_month_outlined),
+                          label: Text(_to == null ? s.endDate : fmtDate(_to!)),
+                          onPressed: () async {
+                            final picked = await showDatePicker(
+                                context: context,
+                                initialDate: _to ?? DateTime.now(),
+                                firstDate: DateTime(2020),
+                                lastDate: DateTime(2100));
+                            if (picked != null) { _to = picked; _reload(state); }
+                          },
+                        ),
+                        if (_category != null || _from != null || _to != null)
+                          TextButton(
+                            onPressed: () {
+                              _category = null; _from = null; _to = null;
+                              _reload(state);
+                            },
+                            child: Text(s.all),
+                          ),
+                      ]),
+                    ],
+                  ),
+                ),
                 SectionCard(
                   title: s.monthExpenses,
                   icon: Icons.payments_outlined,

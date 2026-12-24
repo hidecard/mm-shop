@@ -353,6 +353,15 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                             ),
                           ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+            child: Row(children: [
+              Expanded(child: Text('${s.suppliers}: ${formatQty(visible.length)}')),
+              _moneyCap(MoneyText(
+                  visible.fold(0, (sum, e) => sum + (e.balance > 0 ? e.balance : 0)),
+                  label: state.settings.currencyLabel)),
+            ]),
+          ),
         ],
           ),
         ),

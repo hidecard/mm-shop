@@ -11,7 +11,10 @@ import '../models/models.dart';
 import '../services/receipt_service.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
+import '../services/bluetooth_printer_service.dart';
 import '../widgets/print_action.dart';
+import '../widgets/widget_capture.dart';
+import 'table_screen.dart';
 import 'scanner_screen.dart';
 
 class PosScreen extends StatefulWidget {
@@ -46,6 +49,9 @@ class _PosScreenState extends State<PosScreen> {
   PaymentMethod _method2 = PaymentMethod.kbzPay;
   Customer? _customer;
   bool _checkingOut = false;
+  String _voucherNote = '';
+  int? _tableNo;
+  bool _payFull = false;
 
   @override
   void dispose() {
@@ -91,7 +97,7 @@ class _PosScreenState extends State<PosScreen> {
     final units = _units[product.id] ?? const <ProductUnit>[];
     ProductUnit? unit;
     var price = _basePrice(product);
-    if (units.isNotEmpty) {
+    if (units.isNotEmpty && state.settings.featureUnit) {
       final choice = await showDialog<int>(
         context: context,
         builder: (ctx) => SimpleDialog(
@@ -196,10 +202,11 @@ class _PosScreenState extends State<PosScreen> {
 
   CartTotals _totals(AppState state) => calculateCart(
         _cart,
-        // Loyalty redeem value rides on top of the manual discount;
-        // calculateCart caps the combined discount at the subtotal.
-        discountAmount: _discountAmount + loyaltyRedeemValue(_redeemPoints),
-        taxPercent: state.settings.taxPercent,
+        discountAmount: (state.settings.featureDiscount ? _discountAmount : 0) +
+            loyaltyRedeemValue(_redeemPoints),
+        taxPercent: state.settings.featureTax ? state.settings.taxPercent : 0,
+        serviceFeePercent: state.settings.featureServiceFee
+            ? state.settings.serviceFeePercent : 0,
       );
 
   Future<void> _pickCustomer() async {
@@ -237,9 +244,16 @@ class _PosScreenState extends State<PosScreen> {
   Future<void> _holdCart() async {
     final state = AppScope.of(context);
     if (_cart.isEmpty) return;
-    final name = await promptText(context,
-        s: state.s, title: state.s.holdCart, label: state.s.holdName);
+    final name = _tableNo != null
+        ? 'Table $_tableNo'
+        : await promptText(context,
+            s: state.s, title: state.s.holdCart, label: state.s.holdName);
     if (name == null || name.isEmpty || !mounted) return;
+    // Replace any older held cart for the same table.
+    for (final h in await state.repo.listHeldCarts()) {
+      if (h.name == name) await state.repo.deleteHeldCart(h.id ?? 0);
+    }
+    if (!mounted) return;
     await state.repo
         .saveHeldCart(name, jsonEncode(_cart.map((l) => l.toJson()).toList()));
     if (!mounted) return;
@@ -251,6 +265,8 @@ class _PosScreenState extends State<PosScreen> {
       _redeem.clear();
       _split = false;
       _customer = null;
+      _tableNo = null;
+      _voucherNote = '';
     });
     showSnack(context, state.s.saved);
   }
@@ -372,6 +388,33 @@ class _PosScreenState extends State<PosScreen> {
       showSnack(context, '${s.paid}: ${s.invalidNumber}');
       return;
     }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        insetPadding: dialogInset(ctx),
+        title: Text(s.confirmPayment),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            InfoRow(label: s.grand, bold: true,
+                value: MoneyText(totals.total, label: state.settings.currencyLabel)),
+            InfoRow(label: s.paid,
+                value: MoneyText(paid, label: state.settings.currencyLabel)),
+            InfoRow(label: s.balanceDue, bold: true,
+                value: MoneyText(totals.total - paid > 0 ? totals.total - paid : 0,
+                    label: state.settings.currencyLabel)),
+            InfoRow(label: s.change,
+                value: MoneyText(changeFor(total: totals.total, paid: paid),
+                    label: state.settings.currencyLabel)),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(s.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(s.confirm)),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     final splits = _split
         ? <PaymentSplit>[
             if (paid1 > 0) PaymentSplit(_method, paid1),
@@ -383,15 +426,23 @@ class _PosScreenState extends State<PosScreen> {
       final sale = await state.repo.checkout(
         lines: List.of(_cart),
         discountAmount: totals.discountAmount,
-        taxPercent: state.settings.taxPercent,
+        taxPercent: state.settings.featureTax ? state.settings.taxPercent : 0,
+        serviceFeePercent: state.settings.featureServiceFee ? state.settings.serviceFeePercent : 0,
         paymentMethod: _method,
         paidAmount: paid,
         payments: splits,
         redeemPoints: _redeemPoints,
         customerId: _customer?.id,
         actor: state.actor,
-        note: '',
+        note: [if (_tableNo != null) 'Table $_tableNo', _voucherNote].where((e) => e.isNotEmpty).join(' · '),
       );
+      if (_tableNo != null) {
+        for (final h in await state.repo.listHeldCarts()) {
+          if (h.name == 'Table $_tableNo') {
+            await state.repo.deleteHeldCart(h.id ?? 0);
+          }
+        }
+      }
       final detail = await state.repo.saleDetail(sale.id ?? 0);
       if (!mounted) return;
       final linesSnapshot = List<CartLine>.of(_cart);
@@ -403,6 +454,9 @@ class _PosScreenState extends State<PosScreen> {
         _redeem.clear();
         _split = false;
         _customer = null;
+        _tableNo = null;
+        _voucherNote = '';
+        _payFull = false;
         _method = PaymentMethod.cash;
         _method2 = PaymentMethod.kbzPay;
       });
@@ -424,103 +478,121 @@ class _PosScreenState extends State<PosScreen> {
 
   Future<void> _showReceipt(AppState state, Sale sale, SaleDetail? detail,
       List<CartLine> lines) async {
+    if (detail == null) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _PrintPreviewScreen(detail: detail),
+      ),
+    );
+  }
+
+  Future<void> _editVoucher(AppState state) async {
     final s = state.s;
-    final label = state.settings.currencyLabel;
-    await showDialog<void>(
+    final note = TextEditingController(text: _voucherNote);
+    final ok = await showDialog<bool>(
       context: context,
-      barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         insetPadding: dialogInset(ctx),
-        title: Text('${s.receipt} ${sale.receiptNo}',
-            maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Text(s.newVoucher),
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(state.settings.shopName,
-                    style: Theme.of(ctx).textTheme.titleMedium),
-                Text(fmtDateTime(sale.createdAt)),
-                if (sale.customerName.isNotEmpty) Text(sale.customerName),
-                const Divider(),
-                for (final line in lines)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    title: Text(line.product.name,
-                        maxLines: 2, overflow: TextOverflow.ellipsis),
-                    subtitle: Text(
-                        '${formatQty(line.qty)} ${line.unitName} × ${formatMmk(line.unitPrice, label)}'),
-                    trailing:
-                        moneyCap(MoneyText(line.lineTotal, label: label)),
-                  ),
-                const Divider(),
-                InfoRow(
-                    label: s.subtotal,
-                    value: MoneyText(sale.subtotal, label: label)),
-                if (sale.discountAmount > 0)
-                  InfoRow(
-                      label: s.discount,
-                      value: MoneyText(-sale.discountAmount, label: label)),
-                if (sale.taxAmount > 0)
-                  InfoRow(
-                      label: s.tax,
-                      value: MoneyText(sale.taxAmount, label: label)),
-                InfoRow(
-                    label: s.total,
-                    bold: true,
-                    value: MoneyText(sale.total, label: label)),
-                InfoRow(
-                    label: s.paid,
-                    value: MoneyText(sale.paidAmount, label: label)),
-                InfoRow(
-                    label: s.change,
-                    value: MoneyText(sale.changeAmount, label: label)),
-                if (detail != null && detail.payments.length > 1) ...[
-                  for (final payment in detail.payments)
-                    InfoRow(
-                        label: payment.method.label(s.en),
-                        value: MoneyText(payment.amount, label: label)),
-                ] else
-                  InfoRow(
-                      label: s.paymentMethod,
-                      value: Text(sale.paymentMethod.label(s.en))),
-                if (sale.pointsRedeemed > 0)
-                  InfoRow(
-                      label: s.pointsRedeemed,
-                      value: Text(formatQty(sale.pointsRedeemed))),
-                if (sale.pointsEarned > 0)
-                  InfoRow(
-                      label: s.pointsEarned,
-                      value: Text(formatQty(sale.pointsEarned))),
-              ],
-            ),
-          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            InfoRow(label: s.date, value: Text(fmtDateTime(DateTime.now()))),
+            if (_tableNo != null)
+              InfoRow(label: s.table, value: Text('$_tableNo')),
+            const SizedBox(height: 12),
+            TextField(controller: note,
+                decoration: InputDecoration(labelText: s.note)),
+          ]),
         ),
         actions: [
-          if (detail != null) ...[
-            TextButton.icon(
-              icon: const Icon(Icons.print_outlined),
-              label: Text(s.print),
-              onPressed: () => handleReceiptPrint(ctx,
-                  detail: detail, settings: state.settings, s: s),
-            ),
-            TextButton.icon(
-              icon: const Icon(Icons.share_outlined),
-              label: Text(s.sharePdf),
-              onPressed: () => ReceiptService.shareReceiptPdf(
-                  detail: detail, settings: state.settings, context: ctx),
-            ),
-          ],
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(s.done),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(s.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(s.save)),
         ],
       ),
     );
+    if (ok == true && mounted) setState(() => _voucherNote = note.text.trim());
+    note.dispose();
+  }
+
+  Future<void> _pickTable(AppState state) async {
+    final picked = await Navigator.push<int>(
+      context,
+      MaterialPageRoute(builder: (_) => const TablesScreen()),
+    );
+    if (picked == null || !mounted) return;
+    // Load that table's held cart if it has one.
+    final held = await state.repo.listHeldCarts();
+    final match = held.where((h) => h.name == 'Table $picked').toList();
+    if (!mounted) return;
+    if (match.isEmpty) {
+      setState(() { _tableNo = picked; _cart.clear(); });
+      return;
+    }
+    try {
+      final decoded = jsonDecode(match.first.linesJson) as List<dynamic>;
+      final lines = <CartLine>[];
+      for (final raw in decoded) {
+        final map = Map<String, dynamic>.from(raw as Map);
+        final pid = (map['productId'] ?? map['product_id'] ?? map['id']) as int?;
+        if (pid == null) continue;
+        final product = await state.repo.productById(pid);
+        if (product != null) lines.add(CartLine.fromJson(map, product));
+      }
+      if (!mounted) return;
+      setState(() {
+        _tableNo = picked;
+        _cart..clear()..addAll(lines);
+      });
+    } catch (e) {
+      if (mounted) showSnack(context, '${state.s.error}: $e');
+    }
+  }
+
+  Future<void> _editLine(AppState state, int i) async {
+    final s = state.s;
+    var line = _cart[i];
+    final price = TextEditingController(text: '${line.unitPrice}');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          insetPadding: dialogInset(ctx),
+          title: Text(line.product.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              InfoRow(label: s.stockQty,
+                  value: Text('${formatQty(line.product.stockBaseQty)} ${line.product.baseUnit}')),
+              const SizedBox(height: 12),
+              Row(children: [
+                Expanded(child: Text(s.qty)),
+                QtyStepper(value: line.qty,
+                    onChanged: (q) => setLocal(() => line = line.copyWith(qty: q))),
+              ]),
+              const SizedBox(height: 12),
+              NumberField(controller: price, label: s.price,
+                  suffix: state.settings.currencyLabel,
+                  onChanged: (_) => setLocal(() {})),
+              const SizedBox(height: 12),
+              InfoRow(label: s.amount, bold: true,
+                  value: MoneyText(line.qty * (parseMmk(price.text) ?? line.unitPrice),
+                      label: state.settings.currencyLabel)),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(s.cancel)),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(s.save)),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && mounted) {
+      setState(() => _cart[i] = line.copyWith(
+          unitPrice: parseMmk(price.text) ?? line.unitPrice));
+    }
+    price.dispose();
   }
 
   Widget _sectionTitle(String text) {
@@ -594,11 +666,24 @@ class _PosScreenState extends State<PosScreen> {
               Icon(Icons.shopping_cart_outlined, color: scheme.primary),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(s.cart,
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleLarge
-                        ?.copyWith(fontWeight: FontWeight.bold)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        '${s.voucherNo}: ${_tableNo != null ? '${s.table} $_tableNo' : '-'}'
+                        ' · ${formatQty(_cart.length)} ${s.itemCount}',
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold)),
+                    Text(fmtDateTime(DateTime.now()),
+                        style: Theme.of(context).textTheme.bodySmall),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: s.newVoucher,
+                icon: const Icon(Icons.receipt_long_outlined),
+                onPressed: () => _editVoucher(state),
               ),
               IconButton(
                 tooltip: s.holdCart,
@@ -630,6 +715,7 @@ class _PosScreenState extends State<PosScreen> {
                   _cartLineCard(state, i),
                   const SizedBox(height: 10),
                 ],
+              if (state.settings.featureDiscount) ...[
               _sectionTitle(s.discount),
               // Field + %/MMK toggle side by side squeezes the field
               // to ~90dp in a 320dp drawer; stack them when narrow.
@@ -670,6 +756,7 @@ class _PosScreenState extends State<PosScreen> {
                   );
                 },
               ),
+              ],
               _sectionTitle(s.paymentMethod),
               _paymentChips(
                   s, _method, (m) => setState(() => _method = m)),
@@ -698,6 +785,7 @@ class _PosScreenState extends State<PosScreen> {
                   value: MoneyText(totals.total - paid, label: label),
                 ),
               ],
+              if (state.settings.featureCustomer) ...[
               _sectionTitle(s.customer),
               OutlinedButton.icon(
                 icon: const Icon(Icons.person_outline),
@@ -740,7 +828,17 @@ class _PosScreenState extends State<PosScreen> {
                         label: label),
                   ),
               ],
+              ],
               _sectionTitle(_split ? s.firstPayment : s.paid),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(s.payFullAmount),
+                value: _payFull,
+                onChanged: (v) => setState(() {
+                  _payFull = v ?? false;
+                  if (_payFull) _paid.text = '${totals.total}';
+                }),
+              ),
               NumberField(
                 controller: _paid,
                 label: _split ? s.firstPayment : s.paid,
@@ -796,10 +894,20 @@ class _PosScreenState extends State<PosScreen> {
                 InfoRow(
                     label: s.tax,
                     value: MoneyText(totals.taxAmount, label: label)),
+              if (totals.serviceFeeAmount > 0)
+                InfoRow(
+                    label: s.serviceFee,
+                    value: MoneyText(totals.serviceFeeAmount, label: label)),
               InfoRow(
                   label: s.total,
                   bold: true,
                   value: MoneyText(totals.total, label: label)),
+              InfoRow(
+                  label: s.paid,
+                  value: MoneyText(paid, label: label)),
+              InfoRow(
+                  label: s.balanceDue,
+                  value: MoneyText(totals.total - paid > 0 ? totals.total - paid : 0, label: label)),
               InfoRow(
                   label: s.change,
                   value: MoneyText(change, label: label)),
@@ -833,7 +941,10 @@ class _PosScreenState extends State<PosScreen> {
     final label = state.settings.currencyLabel;
     final line = _cart[i];
     return Card(
-      child: Padding(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => _editLine(state, i),
+        child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 6, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -920,6 +1031,7 @@ class _PosScreenState extends State<PosScreen> {
             ),
           ],
         ),
+        ),
       ),
     );
   }
@@ -947,7 +1059,7 @@ class _PosScreenState extends State<PosScreen> {
           p.nameEn.toLowerCase().contains(query) ||
           p.barcode.contains(query);
     }).toList();
-    final canScan = Platform.isAndroid || Platform.isMacOS;
+    final canScan = state.settings.barcodeScanner && (Platform.isAndroid || Platform.isMacOS);
     // Wide POS layout by width actually available: the shell rail
     // takes 89dp from 600dp up. Side-by-side from 760dp available
     // (848dp screen), with a narrower cart panel until there is
@@ -992,7 +1104,7 @@ class _PosScreenState extends State<PosScreen> {
             ],
           ),
         ),
-        SizedBox(
+        if (state.settings.featureCategory || state.settings.tableMode) SizedBox(
           height: 52,
           child: ListView(
             scrollDirection: Axis.horizontal,
@@ -1013,6 +1125,15 @@ class _PosScreenState extends State<PosScreen> {
                     label: Text(c.name),
                     selected: _categoryId == c.id,
                     onSelected: (_) => setState(() => _categoryId = c.id),
+                  ),
+                ),
+              if (state.settings.tableMode)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ActionChip(
+                    avatar: const Icon(Icons.table_restaurant_outlined, size: 18),
+                    label: Text(_tableNo == null ? s.tables : '${s.table} $_tableNo'),
+                    onPressed: () => _pickTable(state),
                   ),
                 ),
               FilterChip(
@@ -1159,6 +1280,98 @@ class _PosScreenState extends State<PosScreen> {
               ),
               onPressed: () => _scaffoldKey.currentState?.openEndDrawer(),
             ),
+    );
+  }
+}
+
+class _PrintPreviewScreen extends StatelessWidget {
+  final SaleDetail detail;
+  const _PrintPreviewScreen({required this.detail});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final s = state.s;
+    final sale = detail.sale;
+    return Scaffold(
+      appBar: AppBar(title: Text('${s.printPreview} · ${sale.receiptNo}',
+          maxLines: 1, overflow: TextOverflow.ellipsis)),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: FutureBuilder<bool>(
+              future: BluetoothPrinterService.isConnected,
+              builder: (context, snap) {
+                final connected = snap.data == true;
+                final hasPrinter = state.settings.btPrinterMac.isNotEmpty ||
+                    state.settings.printerIp.isNotEmpty;
+                return Row(children: [
+                  Icon(connected || hasPrinter
+                      ? Icons.bluetooth_connected_outlined
+                      : Icons.bluetooth_disabled_outlined),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(
+                    state.settings.btPrinterName.isNotEmpty
+                        ? '${s.bluetoothPrinter}: ${state.settings.btPrinterName} · ${connected ? s.btConnected : s.btDisconnected}'
+                        : hasPrinter
+                            ? '${s.printer}: ${state.settings.printerIp}'
+                            : s.noPrinter,
+                    maxLines: 2, overflow: TextOverflow.ellipsis)),
+                ]);
+              },
+            ),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Card(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: SizedBox(
+                        width: state.settings.printPaperMm == 58 ? 384 : 576,
+                        child: ReceiptPaper(
+                            detail: detail, settings: state.settings),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Wrap(
+                spacing: 10, runSpacing: 10,
+                alignment: WrapAlignment.center,
+                children: [
+                  FilledButton.icon(
+                    icon: const Icon(Icons.print_outlined),
+                    label: Text(s.printReceipt),
+                    onPressed: () => handleReceiptPrint(context,
+                        detail: detail, settings: state.settings, s: s),
+                  ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.share_outlined),
+                    label: Text(s.exportReceipt),
+                    onPressed: () => ReceiptService.shareReceiptPdf(
+                        detail: detail, settings: state.settings, context: context),
+                  ),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.check_outlined),
+                    label: Text(s.finish),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

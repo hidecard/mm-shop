@@ -149,6 +149,11 @@ class _SalesScreenState extends State<SalesScreen> {
                   InfoRow(
                       label: s.discount,
                       value: _moneyCap(MoneyText(-sale.discountAmount, label: label))),
+                if (sale.serviceFeeAmount > 0)
+                  InfoRow(
+                      label: s.serviceFee,
+                      value: _moneyCap(
+                          MoneyText(sale.serviceFeeAmount, label: label))),
                 if (sale.taxAmount > 0)
                   InfoRow(
                       label: s.tax,

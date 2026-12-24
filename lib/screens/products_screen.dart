@@ -38,6 +38,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
   List<Category> _categories = [];
   int? _categoryId;
   bool _loading = true;
+  bool _sortAz = true;
   Object? _error;
   int _seenRevision = -1;
 
@@ -315,7 +316,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
       return p.name.toLowerCase().contains(query) ||
           p.nameEn.toLowerCase().contains(query) ||
           p.barcode.contains(query);
-    }).toList();
+    }).toList()
+      ..sort((a, b) => _sortAz
+          ? a.name.toLowerCase().compareTo(b.name.toLowerCase())
+          : b.name.toLowerCase().compareTo(a.name.toLowerCase()));
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.add),
@@ -345,13 +349,20 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 // compact widths the actions move to their own row.
                 final actions = <Widget>[
                   IconButton(
+                    tooltip: _sortAz ? s.sortAz : s.sortZa,
+                    icon: Icon(_sortAz ? Icons.sort_by_alpha : Icons.sort),
+                    constraints:
+                        const BoxConstraints(minWidth: 48, minHeight: 48),
+                    onPressed: () => setState(() => _sortAz = !_sortAz),
+                  ),
+                  if (state.settings.featureCategory) IconButton(
                     tooltip: s.categories,
                     icon: const Icon(Icons.category_outlined),
                     constraints:
                         const BoxConstraints(minWidth: 48, minHeight: 48),
                     onPressed: () => _manageCategories(state),
                   ),
-                  IconButton(
+                  if (state.settings.featureLabel) IconButton(
                     tooltip: s.printLabels,
                     icon: const Icon(Icons.label_outlined),
                     constraints:
@@ -400,7 +411,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
               },
             ),
           ),
-          SingleChildScrollView(
+          if (state.settings.featureCategory) SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: Row(
@@ -511,7 +522,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                                 ),
                                                 const SizedBox(height: 4),
                                                 Text(
-                                                  '${formatQty(p.stockBaseQty)} ${p.baseUnit}'
+                                                  '${formatQty(p.stockBaseQty)} ${p.baseUnit} · ${s.atLeast} ${formatQty(p.lowStockThreshold)} ${p.baseUnit}'
                                                   '${p.variantLabel.isEmpty ? '' : ' · ${p.variantLabel}'}'
                                                   '${p.barcode.isEmpty ? '' : ' · ${p.barcode}'}',
                                                   maxLines: 1,
@@ -548,7 +559,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                                               : scheme
                                                                   .secondaryContainer,
                                                     ),
-                                                    if (p.expiryDate != null)
+                                                    if (state.settings.featureExpiry && p.expiryDate != null)
                                                       _badge(
                                                         context,
                                                         '${s.expiryDate}: ${p.expiryDate}',
@@ -582,6 +593,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
                               },
                             ),
                           ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Text('${s.products}: ${formatQty(visible.length)} ${s.itemCount}'),
+            ),
           ),
         ],
           ),
@@ -798,7 +816,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           field(_name, s.name),
           field(_nameEn, s.nameEn),
           field(_barcode, s.barcode),
-          Padding(
+          if (state.settings.featureCategory) Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: DropdownButtonFormField<int?>(
               isExpanded: true,
@@ -834,7 +852,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
             ),
           field(_threshold, s.lowStockThreshold, number: true),
           field(_variant, s.variant),
-          ListTile(
+          if (state.settings.featureExpiry) ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(s.expiryDate,
                 maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -875,7 +893,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
             value: _active,
             onChanged: (v) => setState(() => _active = v),
           ),
-          SectionCard(
+          if (state.settings.featureUnit) SectionCard(
             title: s.units,
             icon: Icons.layers_outlined,
             trailing: IconButton(

@@ -234,7 +234,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           return Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1100),
+              constraints: const BoxConstraints(maxWidth: 1400),
               child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -308,7 +308,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               LayoutBuilder(
                 builder: (context, constraints) {
                   final w = constraints.maxWidth;
-                  final columns = w >= 980 ? 4 : (w >= 620 ? 3 : 2);
+                  final columns = w >= 1200 ? 5 : (w >= 980 ? 4 : (w >= 620 ? 3 : 2));
                   return GridView(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
-import '../domain/credit.dart';
+import '../domain/licence.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
 import '../services/bluetooth_printer_service.dart';
@@ -33,6 +34,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _currency;
   late final TextEditingController _licence;
   late final TextEditingController _printerIp;
+  late final TextEditingController _serviceFee;
+  late final TextEditingController _tableCount;
+  late final TextEditingController _printFont;
+  late final TextEditingController _printLine;
+  late final TextEditingController _printPaperSpace;
+  late final TextEditingController _logoText;
+  late final TextEditingController _labelText;
   List<Staff> _staff = [];
   List<AuditEntry> _audit = [];
   bool _hasSample = false;
@@ -54,13 +62,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _currency = TextEditingController();
     _licence = TextEditingController();
     _printerIp = TextEditingController();
+    _serviceFee = TextEditingController();
+    _tableCount = TextEditingController();
+    _printFont = TextEditingController();
+    _printLine = TextEditingController();
+    _printPaperSpace = TextEditingController();
+    _logoText = TextEditingController();
+    _labelText = TextEditingController();
   }
 
   @override
   void dispose() {
     for (final c in [
       _shopName, _address, _phone, _header, _footer, _tax, _currency, _licence,
-      _printerIp,
+      _printerIp, _serviceFee, _tableCount, _printFont, _printLine,
+      _printPaperSpace, _logoText, _labelText,
     ]) {
       c.dispose();
     }
@@ -78,6 +94,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _currency.text = settings.currencyLabel;
     _licence.text = settings.licenceKey;
     _printerIp.text = settings.printerIp;
+    _serviceFee.text = '${settings.serviceFeePercent}';
+    _tableCount.text = '${settings.tableCount}';
+    _printFont.text = '${settings.printFontScale}';
+    _printLine.text = '${settings.printLineSpacing}';
+    _printPaperSpace.text = '${settings.printPaperSpacing}';
+    _logoText.text = settings.printLogoText;
+    _labelText.text = settings.labelText;
   }
 
   Future<void> _loadExtra(AppState state) async {
@@ -104,6 +127,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       currencyLabel:
           _currency.text.trim().isEmpty ? 'MMK' : _currency.text.trim(),
       printerIp: _printerIp.text.trim(),
+      serviceFeePercent: int.tryParse(_serviceFee.text.trim()) ?? 0,
+      tableCount: (int.tryParse(_tableCount.text.trim()) ?? 10).clamp(1, 200),
+      printFontScale: (int.tryParse(_printFont.text.trim()) ?? 100).clamp(50, 200),
+      printLineSpacing: (int.tryParse(_printLine.text.trim()) ?? 100).clamp(50, 300),
+      printPaperSpacing: (int.tryParse(_printPaperSpace.text.trim()) ?? 0).clamp(0, 20),
+      printLogoText: _logoText.text.trim(),
+      labelText: _labelText.text.trim(),
     ));
     if (mounted) showSnack(context, state.s.saved);
   }
@@ -504,6 +534,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
+                child: NumberField(
+                    controller: _serviceFee, label: s.serviceFeePercent),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
                 child: TextField(
                   controller: _printerIp,
                   keyboardType: TextInputType.number,
@@ -573,7 +608,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         if (state.isOwner)
           SectionCard(
-            title: s.staff,
+            title: s.users,
             icon: Icons.badge_outlined,
             trailing: IconButton(
               icon: const Icon(Icons.person_add_outlined),
@@ -598,6 +633,99 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         .toList(),
                   ),
           ),
+
+        SectionCard(
+          title: s.featureSettings,
+          icon: Icons.tune_outlined,
+          child: Column(children: [
+            for (final (label, value, apply) in <(String, bool, ShopSettings Function(ShopSettings, bool))>[
+              (s.discount, state.settings.featureDiscount, (st, v) => st.copyWith(featureDiscount: v)),
+              (s.tax, state.settings.featureTax, (st, v) => st.copyWith(featureTax: v)),
+              (s.serviceFee, state.settings.featureServiceFee, (st, v) => st.copyWith(featureServiceFee: v)),
+              (s.customer, state.settings.featureCustomer, (st, v) => st.copyWith(featureCustomer: v)),
+              (s.supplier, state.settings.featureSupplier, (st, v) => st.copyWith(featureSupplier: v)),
+              (s.category, state.settings.featureCategory, (st, v) => st.copyWith(featureCategory: v)),
+              (s.unit, state.settings.featureUnit, (st, v) => st.copyWith(featureUnit: v)),
+              (s.printLabels, state.settings.featureLabel, (st, v) => st.copyWith(featureLabel: v)),
+              (s.expiryDate, state.settings.featureExpiry, (st, v) => st.copyWith(featureExpiry: v)),
+              (s.scanBarcode, state.settings.barcodeScanner, (st, v) => st.copyWith(barcodeScanner: v)),
+            ])
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                value: value,
+                onChanged: (v) => state.updateSettings(apply(state.settings, v)),
+              ),
+          ]),
+        ),
+        SectionCard(
+          title: s.themeColor,
+          icon: Icons.palette_outlined,
+          child: Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final color in const [0xFF00796B, 0xFF1565C0, 0xFF6A1B9A, 0xFFC62828, 0xFFEF6C00, 0xFF2E7D32, 0xFF37474F, 0xFFAD1457])
+              InkWell(
+                onTap: () => state.updateSettings(state.settings.copyWith(themeColor: color)),
+                borderRadius: BorderRadius.circular(24),
+                child: Container(
+                  width: 48, height: 48,
+                  decoration: BoxDecoration(color: Color(color), shape: BoxShape.circle,
+                      border: Border.all(width: state.settings.themeColor == color ? 4 : 1,
+                          color: Theme.of(context).colorScheme.onSurface)),
+                  child: state.settings.themeColor == color
+                      ? const Icon(Icons.check, color: Colors.white) : null,
+                ),
+              ),
+          ]),
+        ),
+        SectionCard(
+          title: s.tableMode,
+          icon: Icons.table_restaurant_outlined,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(s.tableMode),
+              value: state.settings.tableMode,
+              onChanged: (v) => state.updateSettings(state.settings.copyWith(tableMode: v)),
+            ),
+            NumberField(controller: _tableCount, label: s.numberOfTables),
+            const SizedBox(height: 8),
+            FilledButton(onPressed: () => _saveShop(state), child: Text(s.save)),
+          ]),
+        ),
+        SectionCard(
+          title: s.printSettings,
+          icon: Icons.print_outlined,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(s.paperWidth, style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 8),
+            SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(value: 58, label: Text('58mm')),
+                ButtonSegment(value: 80, label: Text('80mm')),
+              ],
+              selected: {state.settings.printPaperMm == 58 ? 58 : 80},
+              onSelectionChanged: (v) => state.updateSettings(
+                  state.settings.copyWith(printPaperMm: v.first)),
+            ),
+            const SizedBox(height: 12),
+            field(_logoText, s.logoText),
+            field(_header, s.headerText),
+            field(_footer, s.footerText),
+            field(_labelText, s.labelText),
+            NumberField(controller: _printFont, label: s.fontSize),
+            const SizedBox(height: 12),
+            NumberField(controller: _printLine, label: s.lineSpacing),
+            const SizedBox(height: 12),
+            NumberField(controller: _printPaperSpace, label: s.paperSpacing),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(s.cutPaper),
+              value: state.settings.printCutPaper,
+              onChanged: (v) => state.updateSettings(state.settings.copyWith(printCutPaper: v)),
+            ),
+            FilledButton(onPressed: () => _saveShop(state), child: Text(s.save)),
+          ]),
+        ),
         SectionCard(
           title: s.backup,
           icon: Icons.backup_outlined,
@@ -687,56 +815,114 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
+
+        if (state.isOwner)
+          SectionCard(
+            title: s.wipeData,
+            icon: Icons.delete_forever_outlined,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.delete_forever_outlined),
+              label: Text(s.wipeData),
+              onPressed: () async {
+                final pin = await promptText(context, s: s,
+                    title: s.wipeData, label: s.wipeWarning, numeric: true);
+                if (pin == null || !context.mounted) return;
+                final staff = await state.repo.staffByPin(pin.trim());
+                if (staff == null || staff.role != StaffRole.owner) {
+                  if (context.mounted) showSnack(context, s.wrongPin);
+                  return;
+                }
+                await state.repo.wipeAllData(actor: state.actor);
+                state.bump();
+                if (context.mounted) showSnack(context, s.deleted);
+              },
+            ),
+          ),
         SectionCard(
-          title: s.licence,
+          title: s.aboutLicence,
           icon: Icons.verified_outlined,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(s.licenceNote),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _licence,
-                decoration: InputDecoration(
-                  labelText: s.licenceKey,
-                  hintText: 'MMSHOP-XXXX-XXXX-XXXX',
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-              if (licence.isNotEmpty) ...[
-                const SizedBox(height: 8),
+          child: Builder(builder: (context) {
+            final verdict = licence.isEmpty
+                ? null
+                : checkLicenceKey(licence,
+                    deviceCode: state.settings.deviceCode);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(s.licenceNote),
+                const SizedBox(height: 12),
                 Row(
                   children: [
-                    Icon(
-                      isValidLicenceFormat(licence)
-                          ? Icons.check_circle_outline
-                          : Icons.error_outline,
-                      color: isValidLicenceFormat(licence)
-                          ? Colors.green
-                          : Theme.of(context).colorScheme.error,
-                    ),
-                    const SizedBox(width: 8),
                     Expanded(
-                      child: Text(isValidLicenceFormat(licence)
-                          ? s.licenceValid
-                          : s.licenceInvalid),
+                      child: SelectableText(
+                        '${s.deviceCode}: ${state.settings.deviceCode}',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.copy_outlined),
+                      tooltip: s.copy,
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(
+                            text: state.settings.deviceCode));
+                        if (context.mounted) showSnack(context, s.copied);
+                      },
                     ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _licence,
+                  decoration: InputDecoration(
+                    labelText: s.licenceKey,
+                    hintText: 'MMSHOP-ALL-XXXX-XXXX-...',
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+                if (verdict != null) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(
+                        verdict == LicenceVerdict.valid
+                            ? Icons.check_circle_outline
+                            : Icons.error_outline,
+                        color: verdict == LicenceVerdict.valid
+                            ? Colors.green
+                            : Theme.of(context).colorScheme.error,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(switch (verdict) {
+                          LicenceVerdict.valid => s.licenceActivated,
+                          LicenceVerdict.wrongDevice =>
+                            s.licenceWrongDevice,
+                          LicenceVerdict.invalid => s.licenceInvalid,
+                        }),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  icon: const Icon(Icons.verified_outlined),
+                  label: Text(s.activate,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  onPressed: () async {
+                    await state.updateSettings(
+                        state.settings.copyWith(licenceKey: licence));
+                    if (mounted) {
+                      showSnack(
+                          context,
+                          verdict == LicenceVerdict.valid
+                              ? s.licenceActivated
+                              : s.saved);
+                    }
+                  },
+                ),
               ],
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                icon: const Icon(Icons.save_outlined),
-                label: Text(s.save,
-                    maxLines: 1, overflow: TextOverflow.ellipsis),
-                onPressed: () async {
-                  await state.updateSettings(
-                      state.settings.copyWith(licenceKey: licence));
-                  if (mounted) showSnack(context, s.saved);
-                },
-              ),
-            ],
-          ),
+            );
+          }),
         ),
         if (state.isOwner)
           SectionCard(
@@ -768,7 +954,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               InfoRow(label: s.appName, value: const Text('Mm Shop POS')),
-              InfoRow(label: s.version, value: const Text('1.1.0')),
+              InfoRow(label: s.version, value: const Text('1.3.0')),
               Text(s.offlineNote),
             ],
           ),
