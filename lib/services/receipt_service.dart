@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart' show BuildContext;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -7,12 +8,16 @@ import 'package:printing/printing.dart';
 
 import '../domain/money.dart';
 import '../models/models.dart';
+import '../widgets/widget_capture.dart';
 
 /// 80mm thermal-roll receipt PDFs: build, print, share.
 ///
-/// Burmese text needs the bundled Noto Sans Myanmar font; if the asset
-/// cannot be loaded the receipt falls back to Helvetica (Latin only)
-/// rather than failing the sale.
+/// Myanmar shaping: the `pdf` package does no complex-script
+/// shaping, so Burmese glyphs came out broken/reordered. When a
+/// [BuildContext] is available the receipt is rendered as a Flutter
+/// widget (engine shapes correctly), captured to PNG and embedded
+/// as an image. The text-PDF path below is only a fallback when
+/// capture is unavailable/fails.
 class ReceiptService {
   ReceiptService._();
 
@@ -65,7 +70,23 @@ class ReceiptService {
   static Future<Uint8List> buildReceiptPdf({
     required SaleDetail detail,
     required ShopSettings settings,
+    BuildContext? context,
   }) async {
+    if (context != null && context.mounted) {
+      final png = await captureReceiptPng(context,
+          detail: detail, settings: settings);
+      if (png != null) {
+        final image = pw.MemoryImage(png);
+        final widthPt = 80 * PdfPageFormat.mm;
+        final heightPt = widthPt * (image.height ?? 1) / (image.width ?? 1);
+        final doc = pw.Document();
+        doc.addPage(pw.Page(
+          pageFormat: PdfPageFormat(widthPt, heightPt, marginAll: 0),
+          build: (_) => pw.Image(image, width: widthPt, height: heightPt),
+        ));
+        return doc.save();
+      }
+    }
     final sale = detail.sale;
     final en = settings.isEnglish;
     final font = await _loadFont();
@@ -196,23 +217,28 @@ class ReceiptService {
 
   /// Opens the platform print dialog (works with 80mm thermal printers
   /// installed as system printers, and with save-as-PDF).
+  /// System print dialog / save-as-PDF. Only used when no thermal
+  /// printer is connected (direct print is the Print button's job).
   static Future<void> printReceipt({
     required SaleDetail detail,
     required ShopSettings settings,
+    BuildContext? context,
   }) async {
     await Printing.layoutPdf(
       name: 'receipt-${detail.sale.receiptNo}',
       format: _rollFormat(detail.items.length + detail.payments.length + 2),
-      onLayout: (_) => buildReceiptPdf(detail: detail, settings: settings),
+      onLayout: (_) => buildReceiptPdf(
+          detail: detail, settings: settings, context: context),
     );
   }
 
   static Future<void> shareReceiptPdf({
     required SaleDetail detail,
     required ShopSettings settings,
+    BuildContext? context,
   }) async {
-    final bytes =
-        await buildReceiptPdf(detail: detail, settings: settings);
+    final bytes = await buildReceiptPdf(
+        detail: detail, settings: settings, context: context);
     await Printing.sharePdf(
       bytes: bytes,
       filename: 'receipt-${detail.sale.receiptNo}.pdf',

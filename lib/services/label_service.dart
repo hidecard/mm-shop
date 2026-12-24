@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:barcode/barcode.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -8,12 +9,14 @@ import 'package:printing/printing.dart';
 
 import '../domain/money.dart';
 import '../models/models.dart';
+import '../widgets/widget_capture.dart';
 
 /// Printable product barcode labels as an A4 PDF grid (3 columns).
 ///
-/// Each label shows the shop name, product name (Burmese font, same
-/// loading/fallback as the receipt service), retail price and a
-/// Code 128 barcode. Print on A4 sticker/label paper through the
+/// Each label shows the shop name, product name, retail price and a
+/// Code 128 barcode. The text block is captured from a Flutter
+/// widget (correct Myanmar shaping; the pdf package breaks it) and
+/// embedded as an image above the barcode. Print on A4 sticker/label paper through the
 /// system print dialog, or share the PDF.
 class LabelService {
   LabelService._();
@@ -48,7 +51,58 @@ class LabelService {
   static Future<Uint8List> buildLabelsPdf({
     required List<Product> products,
     required ShopSettings settings,
+    BuildContext? context,
   }) async {
+    // Capture each label's text block as an image (Myanmar shaping).
+    final headerImages = <int, pw.MemoryImage>{};
+    if (context != null && context.mounted) {
+      for (var i = 0; i < products.length; i++) {
+        if (!context.mounted) break;
+        final product = products[i];
+        final name = product.variantLabel.isEmpty
+            ? product.name
+            : '${product.name} (${product.variantLabel})';
+        final png = await captureWidgetPng(
+          context,
+          Container(
+            color: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(settings.shopName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        color: Colors.black54, fontSize: 20)),
+                const SizedBox(height: 4),
+                Text(name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        color: Colors.black,
+                        fontSize: 30,
+                        fontWeight: FontWeight.bold,
+                        height: 1.3)),
+                const SizedBox(height: 4),
+                Text(
+                    '${formatMmk(product.retailPrice, settings.currencyLabel)}'
+                    ' / ${product.baseUnit}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        color: Colors.black, fontSize: 28)),
+              ],
+            ),
+          ),
+          width: 512,
+        );
+        if (png != null) headerImages[i] = pw.MemoryImage(png);
+      }
+    }
     if (products.isEmpty) {
       throw ArgumentError('no products to print labels for');
     }
@@ -64,7 +118,7 @@ class LabelService {
       ),
     );
 
-    pw.Widget label(Product product) {
+    pw.Widget label(Product product, int index) {
       final name = product.variantLabel.isEmpty
           ? product.name
           : '${product.name} (${product.variantLabel})';
@@ -78,27 +132,36 @@ class LabelService {
         child: pw.Column(
           mainAxisSize: pw.MainAxisSize.min,
           children: [
-            pw.Text(
-              settings.shopName,
-              maxLines: 1,
-              style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
-            ),
-            pw.SizedBox(height: 2),
-            pw.Text(
-              name,
-              maxLines: 2,
-              textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(
-                fontSize: 11,
-                fontWeight: pw.FontWeight.bold,
+            if (headerImages[index] != null)
+              pw.Image(headerImages[index]!,
+                  width: 150,
+                  height: 150 *
+                      (headerImages[index]!.height ?? 1) /
+                      (headerImages[index]!.width ?? 1))
+            else ...[
+              pw.Text(
+                settings.shopName,
+                maxLines: 1,
+                style:
+                    const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
               ),
-            ),
-            pw.SizedBox(height: 2),
-            pw.Text(
-              '${formatMmk(product.retailPrice, settings.currencyLabel)}'
-              ' / ${product.baseUnit}',
-              style: const pw.TextStyle(fontSize: 11),
-            ),
+              pw.SizedBox(height: 2),
+              pw.Text(
+                name,
+                maxLines: 2,
+                textAlign: pw.TextAlign.center,
+                style: pw.TextStyle(
+                  fontSize: 11,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+              pw.SizedBox(height: 2),
+              pw.Text(
+                '${formatMmk(product.retailPrice, settings.currencyLabel)}'
+                ' / ${product.baseUnit}',
+                style: const pw.TextStyle(fontSize: 11),
+              ),
+            ],
             pw.SizedBox(height: 4),
             pw.BarcodeWidget(
               barcode: Barcode.code128(),
@@ -123,7 +186,8 @@ class LabelService {
         pw.Row(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
-            for (final product in chunk) pw.Expanded(child: label(product)),
+            for (var j = 0; j < chunk.length; j++)
+              pw.Expanded(child: label(chunk[j], i + j)),
             // Keep the last row's labels the same width as the rest.
             for (var pad = chunk.length; pad < _columns; pad++)
               pw.Expanded(child: pw.SizedBox()),
@@ -145,11 +209,15 @@ class LabelService {
   static Future<void> printLabels({
     required List<Product> products,
     required ShopSettings settings,
+    BuildContext? context,
   }) async {
+    // Capture first (needs live context), then open the dialog.
+    final bytes = await buildLabelsPdf(
+        products: products, settings: settings, context: context);
     await Printing.layoutPdf(
       name: 'labels',
       format: PdfPageFormat.a4,
-      onLayout: (_) => buildLabelsPdf(products: products, settings: settings),
+      onLayout: (_) async => bytes,
     );
   }
 
@@ -157,8 +225,10 @@ class LabelService {
   static Future<void> shareLabels({
     required List<Product> products,
     required ShopSettings settings,
+    BuildContext? context,
   }) async {
-    final bytes = await buildLabelsPdf(products: products, settings: settings);
+    final bytes = await buildLabelsPdf(
+        products: products, settings: settings, context: context);
     await Printing.sharePdf(bytes: bytes, filename: 'labels.pdf');
   }
 }

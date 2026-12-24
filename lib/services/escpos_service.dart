@@ -1,11 +1,13 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart' show BuildContext;
 import 'package:image/image.dart' as img;
 import 'package:printing/printing.dart';
 
 import '../domain/escpos.dart';
 import '../models/models.dart';
+import '../widgets/widget_capture.dart';
 import 'receipt_service.dart';
 
 /// Direct printing to a network (LAN) ESC/POS thermal printer.
@@ -42,13 +44,15 @@ class EscPosService {
   static Future<void> printReceiptNetwork({
     required SaleDetail detail,
     required ShopSettings settings,
+    BuildContext? context,
   }) async {
     final ip = settings.printerIp.trim();
     if (ip.isEmpty) {
       throw StateError('printer_ip_not_set');
     }
     try {
-      await _send(ip, await buildReceiptPayload(detail: detail, settings: settings));
+      await _send(ip,
+          await buildReceiptPayload(detail: detail, settings: settings, context: context));
     } on StateError {
       rethrow;
     } catch (e) {
@@ -61,12 +65,24 @@ class EscPosService {
   static Future<Uint8List> buildReceiptPayload({
     required SaleDetail detail,
     required ShopSettings settings,
+    BuildContext? context,
   }) async {
-    final pdfBytes = await ReceiptService.buildReceiptPdf(
-      detail: detail,
-      settings: settings,
-    );
-    final rows = await _rasterizeFirstPage(pdfBytes);
+    // Prefer the Flutter-captured receipt PNG (correct Myanmar
+    // shaping, exactly 576 dots wide); fall back to rasterising
+    // the text PDF when capture is unavailable.
+    List<List<int>>? rows;
+    if (context != null && context.mounted) {
+      final png = await captureReceiptPng(context,
+          detail: detail, settings: settings);
+      if (png != null) rows = _rowsFromPng(png);
+    }
+    if (rows == null) {
+      final pdfBytes = await ReceiptService.buildReceiptPdf(
+        detail: detail,
+        settings: settings,
+      );
+      rows = await _rasterizeFirstPage(pdfBytes);
+    }
     final payload = BytesBuilder(copy: false)..add(escPosInit());
     for (var start = 0; start < rows.length; start += _bandRows) {
       final end =
@@ -123,6 +139,12 @@ class EscPosService {
     final raster =
         await Printing.raster(pdfBytes, pages: const [0], dpi: 203).first;
     final png = await raster.toPng();
+    return _rowsFromPng(png);
+  }
+
+  /// PNG bytes → grayscale rows capped at the printable dot width,
+  /// blank tail trimmed.
+  static List<List<int>> _rowsFromPng(Uint8List png) {
     var decoded = img.decodePng(png);
     if (decoded == null) {
       throw StateError('thermal_print_failed: could not decode receipt');

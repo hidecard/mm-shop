@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart' show BuildContext;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 
@@ -112,6 +113,7 @@ class BluetoothPrinterService {
   static Future<void> printReceipt({
     required SaleDetail detail,
     required ShopSettings settings,
+    BuildContext? context,
   }) async {
     _guard();
     final mac = settings.btPrinterMac.trim();
@@ -121,6 +123,7 @@ class BluetoothPrinterService {
       final payload = await EscPosService.buildReceiptPayload(
         detail: detail,
         settings: settings,
+        context: context,
       );
       await _write(payload);
     } on StateError {
@@ -148,13 +151,14 @@ class BluetoothPrinterService {
 Future<void> printThermalReceipt({
   required SaleDetail detail,
   required ShopSettings settings,
+  BuildContext? context,
 }) async {
   StateError? lastError;
   if (BluetoothPrinterService.isSupported &&
       settings.btPrinterMac.trim().isNotEmpty) {
     try {
       await BluetoothPrinterService.printReceipt(
-          detail: detail, settings: settings);
+          detail: detail, settings: settings, context: context);
       return;
     } on StateError catch (e) {
       lastError = e;
@@ -162,7 +166,7 @@ Future<void> printThermalReceipt({
   }
   if (settings.printerIp.trim().isNotEmpty) {
     await EscPosService.printReceiptNetwork(
-        detail: detail, settings: settings);
+        detail: detail, settings: settings, context: context);
     return;
   }
   throw lastError ?? StateError('bt_failed');
