@@ -17,6 +17,15 @@ class Strings {
   String get reports => _t('အစီရင်ခံစာ', 'Reports');
   String get settings => _t('ဆက်တင်', 'Settings');
   String get more => _t('နောက်ထပ်', 'More');
+  // Short labels for the 5-item bottom navigation (single line).
+  String get navHome => _t('ပင်မ', 'Home');
+  String get navPos => _t('အရောင်း', 'POS');
+  String get navProducts => _t('ကုန်ပစ္စည်း', 'Products');
+  String get navReports => _t('စာရင်း', 'Reports');
+  String get navMore => _t('နောက်ထပ်', 'More');
+  String get cashSales => _t('လက်ငင်း အရောင်း', 'Cash sales');
+  String get cashExpenses => _t('လက်ငင်း ကုန်ကျစရိတ်', 'Cash expenses');
+  String get cashRefunds => _t('လက်ငင်း ပြန်အမ်း', 'Cash refunds');
   String get search => _t('ရှာပါ', 'Search');
   String get searchHint => _t('အမည် သို့မဟုတ် ဘားကုဒ် ရှာပါ', 'Search name or barcode');
   String get barcode => _t('ဘားကုဒ်', 'Barcode');
