@@ -1024,6 +1024,8 @@ class ShopSettings {
     this.language = 'my',
     this.licenceKey = '',
     this.printerIp = '',
+    this.btPrinterMac = '',
+    this.btPrinterName = '',
     this.lastBackupAt,
     this.sampleSeeded = false,
   });
@@ -1045,6 +1047,10 @@ class ShopSettings {
   /// LAN receipt-printer IP address ('' = no network printer set).
   final String printerIp;
 
+  /// Saved Bluetooth thermal printer ('' = none chosen).
+  final String btPrinterMac;
+  final String btPrinterName;
+
   /// ISO-8601 timestamp of the last successful backup export.
   final String? lastBackupAt;
 
@@ -1065,6 +1071,8 @@ class ShopSettings {
     String? language,
     String? licenceKey,
     String? printerIp,
+    String? btPrinterMac,
+    String? btPrinterName,
     String? lastBackupAt,
     bool? sampleSeeded,
   }) =>
@@ -1079,6 +1087,8 @@ class ShopSettings {
         language: language ?? this.language,
         licenceKey: licenceKey ?? this.licenceKey,
         printerIp: printerIp ?? this.printerIp,
+        btPrinterMac: btPrinterMac ?? this.btPrinterMac,
+        btPrinterName: btPrinterName ?? this.btPrinterName,
         lastBackupAt: lastBackupAt ?? this.lastBackupAt,
         sampleSeeded: sampleSeeded ?? this.sampleSeeded,
       );
