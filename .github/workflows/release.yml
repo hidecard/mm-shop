@@ -85,7 +85,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cat > notes.md <<'EOF'
-          ## Mm Shop v1.0.0
+          ## Mm Shop ${{ inputs.version }}
 
           Offline lifetime POS for Myanmar small shops — Android, Windows, macOS. Fully offline, no cloud, no account, no subscription.
 
