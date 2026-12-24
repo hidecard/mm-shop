@@ -1,1 +1,9 @@
 include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    # Separate Flutter package (mm_shop_admin) with its own pubspec,
+    # analysis_options and CI workflow (.github/workflows/admin.yml).
+    # Root analyze cannot resolve package:mm_shop_admin, so scanning
+    # it here only produces uri_does_not_exist errors.
+    - tools/**
