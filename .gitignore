@@ -54,3 +54,5 @@ windows/x86/
 *.jks
 key.properties
 .env
+private/
+*.hex

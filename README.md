@@ -13,6 +13,33 @@ on the shop's own LAN, by IP address.
 သိမ်းထားပြီး cloud သို့မဟုတ် account မလိုပါ။ တစ်ကြိမ်ဝယ်ယူပြီး
 တစ်သက်လုံး အသုံးပြုနိုင်ရန် ရည်ရွယ်ထားသည်။
 
+
+## v1.3.0 additions
+
+- SAS-parity screens: categories, units + conversion, expiry list,
+  purchase-price/stock-value list, receivables, payables, daily
+  sales/purchases calendars, held (pending) sales, staff expenses
+  (advances) with staff/date filters, expense category/date filters
+- Sales/purchase report breakdowns (7-day chart; by product value/qty/
+  profit, customer/supplier value/voucher count, date/month/year) and
+  a detailed profit report (date range + cashier filter; gross profit
+  1/2/3 and net profit — formulas documented in `ProfitReport`)
+- Service fee % at checkout (receipt + profit report), feature
+  toggles (discount/tax/service fee/customer/supplier/category/unit/
+  label/expiry/barcode scanner), theme colour picker
+- Table mode: table count setting, table grid with occupied state
+  linked to held sales, tap a table to open its POS cart
+- Print settings applied to receipt capture/ESC-POS: 58/80mm paper,
+  logo/header/footer/label text, font scale, line/paper spacing,
+  cut-paper toggle; print preview screen (Print / Export / Finish)
+- Voucher flow: voucher header (no./items/date), note form, item
+  edit (qty stepper + stock + price), pay-full checkbox, payment
+  confirmation (total/paid/balance)
+- Responsive form factors: desktop (>=1024dp) permanent grouped
+  side nav bar, tablet (600-1024dp) navigation rail, phone (<600dp)
+  bottom nav + cart drawer; wipe-data reset with owner PIN confirm
+- Schema v3: `sales.service_fee_amount`, `staff_expenses` table
+
 ## Platforms
 
 - Android
@@ -109,9 +136,10 @@ macOS builds are likewise unsigned in V1.
   and receipts print directly (ESC/POS) with a cash-drawer kick.
   Otherwise receipts go through the system print dialog or PDF
   export/share, and barcode labels print as an A4 PDF sheet.
-- **Licence is a placeholder.** The licence screen exists, but V1
-  does not enforce activation; real licence issuing/verification is
-  a later step.
+- **Licence: 1 device 1 key** (Ed25519, offline). Settings shows a
+  Device code; Smith issues a device-bound key with the Mm Shop Admin
+  app (`tools/admin_app`). Activation is status-only for now — no POS
+  feature is locked without a key. See [docs/LICENCE.md](docs/LICENCE.md).
 - **No sync between devices.** Each device has its own database;
   move data with backup/restore files.
 - App icons are placeholders carried over from project scaffolding
