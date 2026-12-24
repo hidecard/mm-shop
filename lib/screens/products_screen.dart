@@ -273,7 +273,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: Row(
               children: [
                 Expanded(
@@ -323,10 +323,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
             ),
           ),
           SizedBox(
-            height: 56,
+            height: 52,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               children: [
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -362,40 +362,123 @@ class _ProductsScreenState extends State<ProductsScreen> {
                             onAction: () => _openForm(state, null))
                         : RefreshIndicator(
                             onRefresh: () => _load(state),
-                            child: ListView.builder(
+                            child: ListView.separated(
+                              padding:
+                                  const EdgeInsets.fromLTRB(16, 8, 16, 96),
                               itemCount: visible.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 10),
                               itemBuilder: (context, i) {
                                 final p = visible[i];
                                 final low =
                                     p.stockBaseQty <= p.lowStockThreshold;
-                                return ListTile(
-                                  leading: Icon(p.isActive
-                                      ? Icons.inventory_2_outlined
-                                      : Icons.visibility_off_outlined),
-                                  title: Row(
-                                    children: [
-                                      Flexible(child: Text(p.name)),
-                                      if (p.isSample) ...[
-                                        const SizedBox(width: 8),
-                                        Chip(label: Text(s.sample)),
-                                      ],
-                                    ],
+                                final scheme =
+                                    Theme.of(context).colorScheme;
+                                return Card(
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(16),
+                                    onTap: () => _openForm(state, p),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(14),
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.all(10),
+                                            decoration: BoxDecoration(
+                                              color: scheme.primaryContainer,
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                            child: Icon(
+                                              p.isActive
+                                                  ? Icons
+                                                      .inventory_2_outlined
+                                                  : Icons
+                                                      .visibility_off_outlined,
+                                              color:
+                                                  scheme.onPrimaryContainer,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 14),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    Flexible(
+                                                      child: Text(p.name,
+                                                          maxLines: 1,
+                                                          overflow:
+                                                              TextOverflow
+                                                                  .ellipsis,
+                                                          style: Theme.of(
+                                                                  context)
+                                                              .textTheme
+                                                              .titleMedium
+                                                              ?.copyWith(
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .bold)),
+                                                    ),
+                                                    if (p.isSample) ...[
+                                                      const SizedBox(
+                                                          width: 8),
+                                                      SampleBadge(s.sample),
+                                                    ],
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  '${formatQty(p.stockBaseQty)} ${p.baseUnit}'
+                                                  '${p.variantLabel.isEmpty ? '' : ' · ${p.variantLabel}'}'
+                                                  '${p.barcode.isEmpty ? '' : ' · ${p.barcode}'}',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: low
+                                                        ? scheme.error
+                                                        : scheme
+                                                            .onSurfaceVariant,
+                                                    fontWeight: low
+                                                        ? FontWeight.bold
+                                                        : FontWeight.normal,
+                                                  ),
+                                                ),
+                                                if (p.expiryDate != null)
+                                                  Padding(
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                            top: 2),
+                                                    child: Text(
+                                                      '${s.expiryDate}: ${p.expiryDate}',
+                                                      style: TextStyle(
+                                                          color: scheme.error,
+                                                          fontSize: 13),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          MoneyText(p.retailPrice,
+                                              label: state
+                                                  .settings.currencyLabel,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleMedium
+                                                  ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      color: scheme.primary)),
+                                        ],
+                                      ),
+                                    ),
                                   ),
-                                  subtitle: Text(
-                                    '${p.variantLabel.isEmpty ? '' : '${p.variantLabel} · '}'
-                                    '${formatQty(p.stockBaseQty)} ${p.baseUnit}'
-                                    '${p.barcode.isEmpty ? '' : ' · ${p.barcode}'}'
-                                    '${p.expiryDate == null ? '' : ' · ${s.expiryDate}: ${p.expiryDate}'}',
-                                    style: TextStyle(
-                                        color: low
-                                            ? Theme.of(context)
-                                                .colorScheme
-                                                .error
-                                            : null),
-                                  ),
-                                  trailing: MoneyText(p.retailPrice,
-                                      label: state.settings.currencyLabel),
-                                  onTap: () => _openForm(state, p),
                                 );
                               },
                             ),

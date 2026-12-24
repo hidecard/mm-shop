@@ -264,6 +264,34 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     _byMethod(state, data.day.byMethod),
                     const Divider(),
                     InfoRow(
+                        label: s.openingFloat,
+                        value:
+                            MoneyText(data.day.openingFloat, label: label)),
+                    InfoRow(
+                        label: s.cashSales,
+                        value:
+                            MoneyText(data.day.cashSales, label: label)),
+                    if (data.day.cashRefunds > 0)
+                      InfoRow(
+                          label: s.cashRefunds,
+                          value: MoneyText(-data.day.cashRefunds,
+                              label: label)),
+                    if (data.day.cashExpenses > 0)
+                      InfoRow(
+                          label: s.cashExpenses,
+                          value: MoneyText(-data.day.cashExpenses,
+                              label: label)),
+                    if (data.day.cashIn > 0)
+                      InfoRow(
+                          label: s.cashIn,
+                          value:
+                              MoneyText(data.day.cashIn, label: label)),
+                    if (data.day.cashOut > 0)
+                      InfoRow(
+                          label: s.cashOut,
+                          value: MoneyText(-data.day.cashOut,
+                              label: label)),
+                    InfoRow(
                         label: s.cashExpected,
                         bold: true,
                         value:

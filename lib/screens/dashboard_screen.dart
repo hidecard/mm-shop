@@ -47,8 +47,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 28),
-            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon,
+                  size: 24,
+                  color:
+                      Theme.of(context).colorScheme.onPrimaryContainer),
+            ),
+            const SizedBox(height: 10),
             Text(value,
                 style: Theme.of(context).textTheme.headlineSmall,
                 maxLines: 1,
@@ -133,9 +143,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 crossAxisCount: columns,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                childAspectRatio: 1.1,
-                crossAxisSpacing: 8,
-                mainAxisSpacing: 8,
+                childAspectRatio: 1.25,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
                 children: [
                   _statCard(s.todaySales, formatMmk(data.todaySales, label),
                       Icons.point_of_sale),
@@ -192,9 +202,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   title: Text(p.name),
                                   subtitle: Text(
                                       '${s.stockQty}: ${formatQty(p.stockBaseQty)} ${p.baseUnit}'),
-                                  trailing: p.isSample
-                                      ? Chip(label: Text(s.sample))
-                                      : null,
+                                  trailing: p.isSample ? SampleBadge(s.sample) : null,
                                 ))
                             .toList(),
                       ),
@@ -211,9 +219,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   title: Text(p.name),
                                   subtitle: Text(
                                       '${s.expiryDate}: ${p.expiryDate ?? '-'} · ${formatQty(p.stockBaseQty)} ${p.baseUnit}'),
-                                  trailing: p.isSample
-                                      ? Chip(label: Text(s.sample))
-                                      : null,
+                                  trailing: p.isSample ? SampleBadge(s.sample) : null,
                                 ))
                             .toList(),
                       ),

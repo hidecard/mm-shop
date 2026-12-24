@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../domain/cart.dart';
 import '../domain/money.dart';
+import '../l10n/strings.dart';
 import '../domain/payments.dart';
 import '../models/models.dart';
 import '../services/escpos_service.dart';
@@ -522,6 +523,32 @@ class _PosScreenState extends State<PosScreen> {
     );
   }
 
+  Widget _sectionTitle(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 20, bottom: 10),
+      child: Text(text,
+          style: Theme.of(context)
+              .textTheme
+              .titleSmall
+              ?.copyWith(fontWeight: FontWeight.bold)),
+    );
+  }
+
+  Widget _paymentChips(
+      Strings s, PaymentMethod selected, ValueChanged<PaymentMethod> onPick) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: PaymentMethod.values
+          .map((m) => ChoiceChip(
+                label: Text(m.label(s.en)),
+                selected: selected == m,
+                onSelected: (_) => onPick(m),
+              ))
+          .toList(),
+    );
+  }
+
   Widget _cartPanel(AppState state) {
     final s = state.s;
     final label = state.settings.currencyLabel;
@@ -532,14 +559,22 @@ class _PosScreenState extends State<PosScreen> {
     final paid2 = _split ? (parseMmk(_paid2.text) ?? 0) : 0;
     final paid = paid1 + paid2;
     final change = changeFor(total: totals.total, paid: paid);
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       children: [
-        ListTile(
-          leading: const Icon(Icons.shopping_cart_outlined),
-          title: Text(s.cart, style: Theme.of(context).textTheme.titleLarge),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
+          child: Row(
             children: [
+              Icon(Icons.shopping_cart_outlined, color: scheme.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(s.cart,
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleLarge
+                        ?.copyWith(fontWeight: FontWeight.bold)),
+              ),
               IconButton(
                 tooltip: s.holdCart,
                 icon: const Icon(Icons.pause_circle_outline),
@@ -555,74 +590,22 @@ class _PosScreenState extends State<PosScreen> {
         ),
         const Divider(height: 1),
         Expanded(
-          child: _cart.isEmpty
-              ? EmptyState(icon: Icons.shopping_cart_outlined, message: s.cartEmpty)
-              : ListView.builder(
-                  itemCount: _cart.length,
-                  itemBuilder: (context, i) {
-                    final line = _cart[i];
-                    return ListTile(
-                      title: Text(line.product.name),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                              '${line.unitName} · ${formatMmk(line.unitPrice, label)}'),
-                          QtyStepper(
-                            value: line.qty,
-                            onChanged: (qty) => setState(
-                                () => _cart[i] = line.copyWith(qty: qty)),
-                          ),
-                        ],
-                      ),
-                      trailing: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          MoneyText(line.lineTotal,
-                              label: label,
-                              style: Theme.of(context).textTheme.titleMedium),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (state.isOwner)
-                                IconButton(
-                                  tooltip: s.editPrice,
-                                  icon: const Icon(Icons.edit_outlined),
-                                  onPressed: () async {
-                                    final text = await promptText(context,
-                                        s: s,
-                                        title: s.editPrice,
-                                        initial: '${line.unitPrice}',
-                                        numeric: true);
-                                    final price =
-                                        text == null ? null : parseMmk(text);
-                                    if (price != null && mounted) {
-                                      setState(() => _cart[i] =
-                                          line.copyWith(unitPrice: price));
-                                    }
-                                  },
-                                ),
-                              IconButton(
-                                tooltip: s.delete,
-                                icon: const Icon(Icons.delete_outline),
-                                onPressed: () =>
-                                    setState(() => _cart.removeAt(i)),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-        ),
-        const Divider(height: 1),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
             children: [
+              if (_cart.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 32),
+                  child: EmptyState(
+                      icon: Icons.shopping_cart_outlined,
+                      message: s.cartEmpty),
+                )
+              else
+                for (var i = 0; i < _cart.length; i++) ...[
+                  _cartLineCard(state, i),
+                  const SizedBox(height: 10),
+                ],
+              _sectionTitle(s.discount),
               Row(
                 children: [
                   Expanded(
@@ -631,11 +614,10 @@ class _PosScreenState extends State<PosScreen> {
                       label: _discountIsPercent
                           ? s.discountPercent
                           : s.discountAmount,
-                      
                       onChanged: (_) => setState(() {}),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   SegmentedButton<bool>(
                     segments: const [
                       ButtonSegment(value: true, label: Text('%')),
@@ -647,17 +629,9 @@ class _PosScreenState extends State<PosScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: PaymentMethod.values
-                    .map((m) => ChoiceChip(
-                          label: Text(m.label(s.en)),
-                          selected: _method == m,
-                          onSelected: (_) => setState(() => _method = m),
-                        ))
-                    .toList(),
-              ),
+              _sectionTitle(s.paymentMethod),
+              _paymentChips(
+                  s, _method, (m) => setState(() => _method = m)),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(s.splitPayment),
@@ -667,19 +641,10 @@ class _PosScreenState extends State<PosScreen> {
               if (_split) ...[
                 Text(s.secondPayment,
                     style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: PaymentMethod.values
-                      .map((m) => ChoiceChip(
-                            label: Text(m.label(s.en)),
-                            selected: _method2 == m,
-                            onSelected: (_) =>
-                                setState(() => _method2 = m),
-                          ))
-                      .toList(),
-                ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
+                _paymentChips(
+                    s, _method2, (m) => setState(() => _method2 = m)),
+                const SizedBox(height: 12),
                 NumberField(
                   controller: _paid2,
                   label: s.secondPayment,
@@ -692,10 +657,12 @@ class _PosScreenState extends State<PosScreen> {
                   value: MoneyText(totals.total - paid, label: label),
                 ),
               ],
-              const SizedBox(height: 8),
+              _sectionTitle(s.customer),
               OutlinedButton.icon(
                 icon: const Icon(Icons.person_outline),
                 label: Text(_customer?.name ?? s.walkInCustomer),
+                style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(54)),
                 onPressed: _pickCustomer,
               ),
               if (_customer != null)
@@ -707,14 +674,17 @@ class _PosScreenState extends State<PosScreen> {
                   child: Text(s.walkInCustomer),
                 ),
               if (_customer != null && _method == PaymentMethod.credit)
-                Text(
-                    '${s.balance}: ${formatMmk(_customer!.balance, label)}'
-                    '${_customer!.creditLimit > 0 ? ' / ${s.creditLimit}: ${formatMmk(_customer!.creditLimit, label)}' : ''}'),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                      '${s.balance}: ${formatMmk(_customer!.balance, label)}'
+                      '${_customer!.creditLimit > 0 ? ' / ${s.creditLimit}: ${formatMmk(_customer!.creditLimit, label)}' : ''}'),
+                ),
               if (_customer != null && _customer!.points > 0) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 Text(
                     '${s.loyaltyPoints}: ${formatQty(_customer!.points)} ${s.points}'),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 NumberField(
                   controller: _redeem,
                   label: s.redeemPoints,
@@ -728,16 +698,17 @@ class _PosScreenState extends State<PosScreen> {
                         label: label),
                   ),
               ],
-              const SizedBox(height: 8),
+              _sectionTitle(_split ? s.firstPayment : s.paid),
               NumberField(
                 controller: _paid,
                 label: _split ? s.firstPayment : s.paid,
                 suffix: label,
                 onChanged: (_) => setState(() {}),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
                   ActionChip(
                     label: Text(s.exact),
@@ -754,7 +725,17 @@ class _PosScreenState extends State<PosScreen> {
                     ),
                 ],
               ),
-              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        Container(
+          color: scheme.surfaceContainerLow,
+          padding: EdgeInsets.fromLTRB(
+              20, 14, 20, 14 + MediaQuery.paddingOf(context).bottom),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               InfoRow(
                   label: s.subtotal,
                   value: MoneyText(totals.subtotal, label: label)),
@@ -773,7 +754,7 @@ class _PosScreenState extends State<PosScreen> {
               InfoRow(
                   label: s.change,
                   value: MoneyText(change, label: label)),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               FilledButton.icon(
                 icon: _checkingOut
                     ? const SizedBox(
@@ -782,12 +763,96 @@ class _PosScreenState extends State<PosScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.point_of_sale),
                 label: Text(s.checkout),
+                style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(58)),
                 onPressed: _cart.isEmpty || _checkingOut ? null : _checkout,
               ),
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _cartLineCard(AppState state, int i) {
+    final s = state.s;
+    final label = state.settings.currencyLabel;
+    final line = _cart[i];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 6, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(line.product.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 2),
+                      Text(
+                          '${line.unitName} · ${formatMmk(line.unitPrice, label)}',
+                          style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant)),
+                    ],
+                  ),
+                ),
+                MoneyText(line.lineTotal,
+                    label: label,
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: Theme.of(context).colorScheme.primary)),
+              ],
+            ),
+            Row(
+              children: [
+                QtyStepper(
+                  value: line.qty,
+                  onChanged: (qty) =>
+                      setState(() => _cart[i] = line.copyWith(qty: qty)),
+                ),
+                const Spacer(),
+                if (state.isOwner)
+                  IconButton(
+                    tooltip: s.editPrice,
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () async {
+                      final text = await promptText(context,
+                          s: s,
+                          title: s.editPrice,
+                          initial: '${line.unitPrice}',
+                          numeric: true);
+                      final price = text == null ? null : parseMmk(text);
+                      if (price != null && mounted) {
+                        setState(
+                            () => _cart[i] = line.copyWith(unitPrice: price));
+                      }
+                    },
+                  ),
+                IconButton(
+                  tooltip: s.delete,
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => setState(() => _cart.removeAt(i)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -818,7 +883,7 @@ class _PosScreenState extends State<PosScreen> {
     final productsPane = Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Row(
             children: [
               Expanded(
@@ -851,10 +916,10 @@ class _PosScreenState extends State<PosScreen> {
           ),
         ),
         SizedBox(
-          height: 56,
+          height: 52,
           child: ListView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
               Padding(
                 padding: const EdgeInsets.only(right: 8),
@@ -885,13 +950,13 @@ class _PosScreenState extends State<PosScreen> {
           child: visible.isEmpty
               ? EmptyState(icon: Icons.inventory_2_outlined, message: s.noData)
               : GridView.builder(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
                   gridDelegate:
                       const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 210,
-                    mainAxisExtent: 176,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
+                    maxCrossAxisExtent: 220,
+                    mainAxisExtent: 184,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
                   ),
                   itemCount: visible.length,
                   itemBuilder: (context, i) {
@@ -899,17 +964,21 @@ class _PosScreenState extends State<PosScreen> {
                     final low = p.stockBaseQty <= p.lowStockThreshold;
                     return Card(
                       child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
                         onTap: () => _addProduct(p),
                         child: Padding(
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.all(14),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(p.name,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style:
-                                      Theme.of(context).textTheme.titleMedium),
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium
+                                      ?.copyWith(
+                                          fontWeight: FontWeight.bold)),
                               if (p.variantLabel.isNotEmpty)
                                 Text(p.variantLabel,
                                     maxLines: 1,
@@ -917,8 +986,14 @@ class _PosScreenState extends State<PosScreen> {
                               const Spacer(),
                               MoneyText(_basePrice(p),
                                   label: state.settings.currencyLabel,
-                                  style:
-                                      Theme.of(context).textTheme.titleMedium),
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleLarge
+                                      ?.copyWith(
+                                          fontWeight: FontWeight.bold,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .primary)),
                               Text(
                                 '${formatQty(p.stockBaseQty)} ${p.baseUnit}',
                                 style: TextStyle(
@@ -929,10 +1004,10 @@ class _PosScreenState extends State<PosScreen> {
                                       low ? FontWeight.bold : FontWeight.normal,
                                 ),
                               ),
-                              if (p.isSample)
-                                Chip(
-                                    label: Text(s.sample),
-                                    visualDensity: VisualDensity.compact),
+                              if (p.isSample) ...[
+                                const SizedBox(height: 6),
+                                SampleBadge(s.sample),
+                              ],
                             ],
                           ),
                         ),
@@ -950,7 +1025,9 @@ class _PosScreenState extends State<PosScreen> {
       endDrawer: wide
           ? null
           : Drawer(
-              width: 380,
+              width: MediaQuery.sizeOf(context).width * 0.92 > 430
+                  ? 430
+                  : MediaQuery.sizeOf(context).width * 0.92,
               child: SafeArea(child: _cartPanel(state)),
             ),
       body: wide
