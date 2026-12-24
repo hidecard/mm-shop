@@ -21,8 +21,7 @@ import '../widgets/widget_capture.dart';
 class LabelService {
   LabelService._();
 
-  static const String _fontAsset =
-      'assets/fonts/NotoSansMyanmar-Regular.ttf';
+  static const String _fontAsset = 'assets/fonts/NotoSansMyanmar-Regular.ttf';
 
   static const int _columns = 3;
 
@@ -40,7 +39,8 @@ class LabelService {
   /// generated code from the product id, e.g. `MM000042`.
   static String labelCode(Product product) {
     final barcode = product.barcode.trim();
-    final encodable = barcode.isNotEmpty &&
+    final encodable =
+        barcode.isNotEmpty &&
         barcode.codeUnits.every((unit) => unit >= 0x20 && unit <= 0x7E);
     if (encodable) return barcode;
     return 'MM${(product.id ?? 0).toString().padLeft(6, '0')}';
@@ -64,39 +64,14 @@ class LabelService {
             : '${product.name} (${product.variantLabel})';
         final png = await captureWidgetPng(
           context,
-          Container(
-            color: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(settings.labelText.isEmpty ? settings.shopName : settings.labelText,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        color: Colors.black54, fontSize: 20)),
-                const SizedBox(height: 4),
-                Text(name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        color: Colors.black,
-                        fontSize: 30,
-                        fontWeight: FontWeight.bold,
-                        height: 1.3)),
-                const SizedBox(height: 4),
-                Text(
-                    '${formatMmk(product.retailPrice, settings.currencyLabel)}'
-                    ' / ${product.baseUnit}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        color: Colors.black, fontSize: 28)),
-              ],
-            ),
+          LabelTextBlock(
+            shop: settings.labelText.isEmpty
+                ? settings.shopName
+                : settings.labelText,
+            name: name,
+            price:
+                '${formatMmk(product.retailPrice, settings.currencyLabel)}'
+                ' / ${product.baseUnit}',
           ),
           width: 512,
         );
@@ -133,17 +108,24 @@ class LabelService {
           mainAxisSize: pw.MainAxisSize.min,
           children: [
             if (headerImages[index] != null)
-              pw.Image(headerImages[index]!,
-                  width: 150,
-                  height: 150 *
-                      (headerImages[index]!.height ?? 1) /
-                      (headerImages[index]!.width ?? 1))
+              pw.Image(
+                headerImages[index]!,
+                width: 150,
+                height:
+                    150 *
+                    (headerImages[index]!.height ?? 1) /
+                    (headerImages[index]!.width ?? 1),
+              )
             else ...[
               pw.Text(
-                settings.labelText.isEmpty ? settings.shopName : settings.labelText,
+                settings.labelText.isEmpty
+                    ? settings.shopName
+                    : settings.labelText,
                 maxLines: 1,
-                style:
-                    const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+                style: const pw.TextStyle(
+                  fontSize: 8,
+                  color: PdfColors.grey700,
+                ),
               ),
               pw.SizedBox(height: 2),
               pw.Text(
@@ -179,8 +161,9 @@ class LabelService {
     // between rows instead of overflowing one page.
     final rows = <pw.Widget>[];
     for (var i = 0; i < products.length; i += _columns) {
-      final end =
-          i + _columns > products.length ? products.length : i + _columns;
+      final end = i + _columns > products.length
+          ? products.length
+          : i + _columns;
       final chunk = products.sublist(i, end);
       rows.add(
         pw.Row(
@@ -197,10 +180,7 @@ class LabelService {
     }
 
     doc.addPage(
-      pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        build: (context) => rows,
-      ),
+      pw.MultiPage(pageFormat: PdfPageFormat.a4, build: (context) => rows),
     );
     return doc.save();
   }
@@ -213,7 +193,10 @@ class LabelService {
   }) async {
     // Capture first (needs live context), then open the dialog.
     final bytes = await buildLabelsPdf(
-        products: products, settings: settings, context: context);
+      products: products,
+      settings: settings,
+      context: context,
+    );
     await Printing.layoutPdf(
       name: 'labels',
       format: PdfPageFormat.a4,
@@ -228,7 +211,76 @@ class LabelService {
     BuildContext? context,
   }) async {
     final bytes = await buildLabelsPdf(
-        products: products, settings: settings, context: context);
+      products: products,
+      settings: settings,
+      context: context,
+    );
     await Printing.sharePdf(bytes: bytes, filename: 'labels.pdf');
+  }
+}
+
+/// Label text block captured as PNG (correct Myanmar shaping).
+/// No bold + no forced line height: the bundled Noto Sans Myanmar
+/// has no bold face (synthetic bold smears stacked glyphs) and its
+/// metrics are ~2.18em tall, so a tight height clips them.
+class LabelTextBlock extends StatelessWidget {
+  final String shop;
+  final String name;
+  final String price;
+  const LabelTextBlock({
+    super.key,
+    required this.shop,
+    required this.name,
+    required this.price,
+  });
+
+  static const _font = 'NotoSansMyanmar';
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            shop,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.black54,
+              fontSize: 20,
+              fontFamily: _font,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.black,
+              fontSize: 34,
+              fontFamily: _font,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            price,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.black,
+              fontSize: 30,
+              fontFamily: _font,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
