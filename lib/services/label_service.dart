@@ -81,7 +81,7 @@ class LabelService {
               name,
               maxLines: 2,
               textAlign: pw.TextAlign.center,
-              style: const pw.TextStyle(
+              style: pw.TextStyle(
                 fontSize: 11,
                 fontWeight: pw.FontWeight.bold,
               ),
