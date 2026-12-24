@@ -1,7 +1,7 @@
 name: mm_shop
 description: "Mm Shop - a fully offline point-of-sale, inventory and credit-ledger app for small shops in Myanmar. No cloud, no account, lifetime use."
 publish_to: "none"
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ^3.9.2
@@ -30,6 +30,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fonts/NotoSansMyanmar-Regular.ttf
   fonts:
     - family: NotoSansMyanmar
       fonts:
