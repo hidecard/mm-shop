@@ -72,6 +72,7 @@ class ReceiptPaper extends StatelessWidget {
   const ReceiptPaper({super.key, required this.detail, required this.settings});
 
   static const double widthPx = 576;
+  double get paperWidthPx => settings.printPaperMm == 58 ? 384 : 576;
 
   @override
   Widget build(BuildContext context) {
@@ -79,10 +80,11 @@ class ReceiptPaper extends StatelessWidget {
     final en = settings.isEnglish;
     String money(int amount) => formatMmk(amount, settings.currencyLabel);
 
-    const base = TextStyle(color: Colors.black, fontSize: 25, height: 1.35);
-    const bold = TextStyle(
-        color: Colors.black, fontSize: 25, height: 1.35,
-        fontWeight: FontWeight.bold);
+    final scale = settings.printFontScale / 100;
+    final lineH = 1.35 * settings.printLineSpacing / 100;
+    final base = TextStyle(color: Colors.black, fontSize: 25 * scale, height: lineH);
+    final bold = TextStyle(color: Colors.black, fontSize: 25 * scale,
+        height: lineH, fontWeight: FontWeight.bold);
 
     Widget row(String left, String right, {bool strong = false}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
@@ -104,8 +106,8 @@ class ReceiptPaper extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Colors.black,
-              fontSize: size,
-              height: 1.3,
+              fontSize: size * scale,
+              height: lineH,
               fontWeight: strong ? FontWeight.bold : FontWeight.normal,
             ),
           ),
@@ -127,11 +129,13 @@ class ReceiptPaper extends StatelessWidget {
 
     return Container(
       color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(24, 28, 24, 36),
+      padding: EdgeInsets.fromLTRB(24, 28, 24, 36 + settings.printPaperSpacing * 24.0),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (settings.printLogoText.isNotEmpty)
+            centered(settings.printLogoText, 34, strong: true),
           centered(settings.shopName, 40, strong: true),
           if (settings.address.isNotEmpty) centered(settings.address, 24),
           if (settings.phone.isNotEmpty) centered(settings.phone, 24),
@@ -163,6 +167,8 @@ class ReceiptPaper extends StatelessWidget {
                 '-${money(sale.discountAmount)}'),
           if (sale.taxAmount > 0)
             row(en ? 'Tax' : 'အခွန်', money(sale.taxAmount)),
+          if (sale.serviceFeeAmount > 0)
+            row(en ? 'Service fee' : 'ဝန်ဆောင်ခ', money(sale.serviceFeeAmount)),
           row(en ? 'TOTAL' : 'ကျသင့်ငွေ', money(sale.total), strong: true),
           row(en ? 'Paid' : 'ပေးငွေ', money(sale.paidAmount)),
           if (sale.changeAmount > 0)
@@ -198,5 +204,5 @@ Future<Uint8List?> captureReceiptPng(
     captureWidgetPng(
       context,
       ReceiptPaper(detail: detail, settings: settings),
-      width: ReceiptPaper.widthPx,
+      width: settings.printPaperMm == 58 ? 384 : ReceiptPaper.widthPx,
     );
