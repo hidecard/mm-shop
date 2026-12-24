@@ -13,8 +13,8 @@ import 'receipt_service.dart';
 /// The receipt PDF from [ReceiptService] is rasterised and sent as a
 /// raster bit image, because printer text mode cannot render Burmese.
 /// This talks to the printer over the shop LAN only (raw TCP port
-/// 9100); it is not a cloud/internet feature. Bluetooth printers are
-/// still out of scope for V1.
+/// 9100); it is not a cloud/internet feature. The same payload is
+/// sent over Bluetooth by BluetoothPrinterService on Android.
 ///
 /// Uses `dart:io` sockets, which matches the V1 targets
 /// (Android / Windows / macOS).
@@ -48,27 +48,47 @@ class EscPosService {
       throw StateError('printer_ip_not_set');
     }
     try {
-      final pdfBytes = await ReceiptService.buildReceiptPdf(
-        detail: detail,
-        settings: settings,
-      );
-      final rows = await _rasterizeFirstPage(pdfBytes);
-      final payload = BytesBuilder(copy: false)..add(escPosInit());
-      for (var start = 0; start < rows.length; start += _bandRows) {
-        final end =
-            start + _bandRows > rows.length ? rows.length : start + _bandRows;
-        payload.add(packRasterRows(rows.sublist(start, end)));
-      }
-      payload
-        ..add(escPosFeedLines(3))
-        ..add(escPosCut())
-        ..add(escPosDrawerKick());
-      await _send(ip, payload.toBytes());
+      await _send(ip, await buildReceiptPayload(detail: detail, settings: settings));
     } on StateError {
       rethrow;
     } catch (e) {
       throw StateError('thermal_print_failed: $e');
     }
+  }
+
+  /// Full ESC/POS receipt payload (raster image + feed + cut +
+  /// drawer kick), shared by LAN and Bluetooth transports.
+  static Future<Uint8List> buildReceiptPayload({
+    required SaleDetail detail,
+    required ShopSettings settings,
+  }) async {
+    final pdfBytes = await ReceiptService.buildReceiptPdf(
+      detail: detail,
+      settings: settings,
+    );
+    final rows = await _rasterizeFirstPage(pdfBytes);
+    final payload = BytesBuilder(copy: false)..add(escPosInit());
+    for (var start = 0; start < rows.length; start += _bandRows) {
+      final end =
+          start + _bandRows > rows.length ? rows.length : start + _bandRows;
+      payload.add(packRasterRows(rows.sublist(start, end)));
+    }
+    payload
+      ..add(escPosFeedLines(3))
+      ..add(escPosCut())
+      ..add(escPosDrawerKick());
+    return payload.toBytes();
+  }
+
+  /// Short ASCII test page payload, shared by LAN and Bluetooth.
+  static Uint8List testPayload(String line2) {
+    final payload = BytesBuilder(copy: false)
+      ..add(escPosInit())
+      ..add(escPosTextLine('Mm Shop test print'))
+      ..add(escPosTextLine(line2))
+      ..add(escPosFeedLines(3))
+      ..add(escPosCut());
+    return payload.toBytes();
   }
 
   /// Sends a short ASCII test page to the printer at [ip] so the shop
