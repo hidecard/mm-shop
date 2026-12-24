@@ -115,7 +115,7 @@ void main() {
                     ]),
                   ),
                 if (tablet)
-                  const NavigationRail(
+                  NavigationRail(
                     selectedIndex: 0,
                     labelType: NavigationRailLabelType.all,
                     destinations: [
