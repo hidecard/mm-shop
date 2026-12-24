@@ -1,0 +1,111 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.35.7
+          cache: true
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - run: cp build/app/outputs/flutter-apk/app-release.apk mm-shop-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: mm-shop-android.apk
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.35.7
+          cache: true
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release -DestinationPath mm-shop-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: mm-shop-windows.zip
+          if-no-files-found: error
+
+  build-macos:
+    name: Build macOS
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.35.7
+          cache: true
+      - run: flutter pub get
+      - run: flutter build macos --release
+      - run: ditto -c -k --sequesterRsrc --keepParent "build/macos/Build/Products/Release/Mm Shop.app" mm-shop-macos.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: mm-shop-macos.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: [build-android, build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'EOF'
+          ## Mm Shop v1.0.0
+
+          Offline lifetime POS for Myanmar small shops — Android, Windows, macOS. Fully offline, no cloud, no account, no subscription.
+
+          ### Features
+          - POS with barcode scanning (camera / USB scanner / manual), cart, discount, tax, split payment, hold/resume, receipt print/share
+          - Products: Myanmar/English names, multi-unit (ခု/ထုပ်/ဖာ), wholesale price, expiry, low-stock alerts, barcode labels
+          - Stock purchase/adjust/stocktake, append-only stock movements, reorder list
+          - Customers + credit ledger with credit-limit enforcement, loyalty points
+          - Suppliers + purchase credit, expenses ledger, cash drawer shift, daily close
+          - Reports: sales, profit, net profit, top products, stock value, CSV export
+          - Staff PIN roles (owner/cashier), audit log, backup/restore, Burmese + English UI
+          - Network (LAN) thermal receipt printer support
+
+          ### Notes
+          - Sample PINs: owner 1234, cashier 1111 — change them in Settings after first login.
+          - Payment methods (KBZPay/WavePay/CBPay/cash/credit) are recorded only; no payment gateway.
+          - Builds are unsigned/debug-signed; allow installation from unknown sources on Android.
+          EOF
+          gh release create "${{ inputs.version }}" dist/* \
+            --repo "${{ github.repository }}" \
+            --title "Mm Shop ${{ inputs.version }}" \
+            --notes-file notes.md \
+            --latest
