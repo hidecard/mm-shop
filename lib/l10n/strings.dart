@@ -290,6 +290,11 @@ class Strings {
   String get printFailed =>
       _t('ပုံနှိပ်၍ မရပါ။ ပုံနှိပ်စက် စစ်ပါ။', 'Printing failed. Check the printer.');
   String get printDone => _t('ပုံနှိပ်ပြီးပါပြီ', 'Printed');
+  String get noPrinter => _t(
+      'ချိတ်ဆက်ထားသော ပုံနှိပ်စက် မရှိပါ။ ပုံနှိပ်စက် ချိတ်ပါ၊ PDF သိမ်းပါ၊ သို့မဟုတ် မျှဝေပါ။',
+      'No printer is connected. Connect a printer, save the PDF, or share it.');
+  String get connectPrinter => _t('ပုံနှိပ်စက် ချိတ်ပါ', 'Connect printer');
+  String get savePdf => _t('PDF သိမ်းပါ', 'Save PDF');
   String get printer => _t('ပုံနှိပ်စက်', 'Printer');
   String get bluetoothPrinter =>
       _t('Bluetooth ပုံနှိပ်စက်', 'Bluetooth printer');
