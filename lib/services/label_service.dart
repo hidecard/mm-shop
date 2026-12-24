@@ -54,7 +54,14 @@ class LabelService {
     }
     final font = await _loadFont();
     final doc = pw.Document(
-      theme: pw.ThemeData.withFont(base: font, bold: font),
+      theme: pw.ThemeData.withFont(
+        base: font,
+        bold: font,
+        // Bundled Noto Sans Myanmar is a Myanmar-only subset (no
+        // Latin letters or digits); Helvetica fallback renders
+        // numbers, MMK, dates and Latin shop names instead of tofu.
+        fontFallback: [pw.Font.helvetica(), pw.Font.helveticaBold()],
+      ),
     );
 
     pw.Widget label(Product product) {
