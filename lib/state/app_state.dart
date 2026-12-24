@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../data/shop_repository.dart';
 import '../db/app_database.dart';
 import '../domain/licence.dart';
+import '../domain/roles.dart';
 import '../l10n/strings.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
@@ -24,6 +25,7 @@ class AppState extends ChangeNotifier {
 
   Strings get s => Strings.of(settings.language);
   bool get isOwner => currentStaff?.role == StaffRole.owner;
+  Permissions get permissions => Permissions(currentStaff?.role);
   String get actor => currentStaff?.name ?? '';
   String get dbPath => database.path;
 
@@ -94,7 +96,7 @@ class AppState extends ChangeNotifier {
 /// Inherited access: `AppScope.of(context)` (rebuilds listeners on change).
 class AppScope extends InheritedNotifier<AppState> {
   const AppScope({super.key, required AppState state, required super.child})
-      : super(notifier: state);
+    : super(notifier: state);
 
   static AppState of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<AppScope>();
