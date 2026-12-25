@@ -231,6 +231,9 @@ class _SalesScreenState extends State<SalesScreen> {
                               btPrinterTransport: kind.name,
                             ),
                           ),
+                          onTransportInvalidated: (_) => state.updateSettings(
+                            state.settings.copyWith(btPrinterTransport: ''),
+                          ),
                         ),
                       ),
                       TextButton.icon(

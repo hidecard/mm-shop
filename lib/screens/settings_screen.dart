@@ -349,6 +349,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         state.settings.btPrinterMac,
         name: state.settings.btPrinterName,
         remembered: btTransportKindFromName(state.settings.btPrinterTransport),
+        // Remembered transport refused before printing anything:
+        // forget it so the next attempt tries the other one first.
+        onTransportInvalidated: (_) => state.updateSettings(
+          state.settings.copyWith(btPrinterTransport: ''),
+        ),
       );
       if (kind.name != state.settings.btPrinterTransport) {
         await state.updateSettings(
