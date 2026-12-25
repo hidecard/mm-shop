@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mm_shop/domain/escpos.dart';
 import 'package:mm_shop/models/models.dart';
+import 'package:mm_shop/services/bluetooth_printer_service.dart';
 import 'package:mm_shop/widgets/widget_capture.dart';
 
 /// Smith MP211 receipt 2026-12-25: 2 items, SPP write refused at
@@ -137,12 +138,14 @@ void main() {
   var black = 0;
   var bands = 0;
   while (i < payload.length) {
-    if (payload[i] == 0x1D && i + 7 < payload.length && payload[i + 1] == 0x76) {
+    if (payload[i] == 0x1D &&
+        i + 7 < payload.length &&
+        payload[i + 1] == 0x76) {
       expect(payload[i + 2], 0x30, reason: 'GS v 0');
       expect(payload[i + 3], 0, reason: 'mode 0 normal');
       final widthBytes = payload[i + 4] + payload[i + 5] * 256;
       final rows = payload[i + 6] + payload[i + 7] * 256;
-      expect(rows, lessThanOrEqualTo(64), reason: 'small bands');
+      expect(rows, lessThanOrEqualTo(32), reason: 'small bands');
       widthDots = widthBytes * 8;
       height += rows;
       bands++;
@@ -177,7 +180,11 @@ void decoderTests() {
       for (var y = 0; y < rows; y++)
         [
           for (var x = 0; x < dots; x++)
-            (y % 30 >= 4 && y % 30 < 18 && x % 14 < 3 && x > 20 && x < dots - 20)
+            (y % 30 >= 4 &&
+                    y % 30 < 18 &&
+                    x % 14 < 3 &&
+                    x > 20 &&
+                    x < dots - 20)
                 ? 0
                 : 255,
         ],
@@ -186,8 +193,10 @@ void decoderTests() {
     test('58mm: 384 dots, sane black ratio, not noise', () {
       final d = decodeRaster(packRasterReceipt(textRows(384, 600)));
       // ignore: avoid_print
-      print('58mm decoded: ${d.widthDots}x${d.height} bands=${d.bands} '
-          'black=${(d.blackRatio * 100).toStringAsFixed(1)}%');
+      print(
+        '58mm decoded: ${d.widthDots}x${d.height} bands=${d.bands} '
+        'black=${(d.blackRatio * 100).toStringAsFixed(1)}%',
+      );
       expect(d.widthDots, 384);
       expect(d.blackRatio, inInclusiveRange(0.02, 0.15));
     });
@@ -196,6 +205,30 @@ void decoderTests() {
       final d = decodeRaster(packRasterReceipt(textRows(576, 600)));
       expect(d.widthDots, 576);
       expect(d.blackRatio, inInclusiveRange(0.02, 0.15));
+    });
+
+    test('gray anti-alias pixels below threshold only print black', () {
+      // 200/128 = light gray edge -> white; 127/100/0 -> black.
+      final packed = packRasterRows([
+        [200, 128, 127, 100, 0, 255, 255, 255],
+      ]);
+      expect(packed[8], 0x38);
+    });
+
+    test('Bluetooth clamps saved 80mm to 58mm/384, default is 58', () {
+      expect(const ShopSettings().printPaperMm, 58);
+      final saved80 = ShopSettings(printPaperMm: 80);
+      expect(
+        BluetoothPrinterService.bluetoothSettings(saved80).printPaperMm,
+        58,
+      );
+      // Saved setting itself untouched (LAN/PDF keep 80mm).
+      expect(saved80.printPaperMm, 80);
+      final saved58 = ShopSettings(printPaperMm: 58);
+      expect(
+        BluetoothPrinterService.bluetoothSettings(saved58).printPaperMm,
+        58,
+      );
     });
 
     test('bit order MSB first, 1=black', () {
