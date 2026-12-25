@@ -317,9 +317,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         name: device.name,
         remembered: btTransportKindFromName(state.settings.btPrinterTransport),
       );
-      await state.updateSettings(
-        state.settings.copyWith(btPrinterTransport: kind.name),
-      );
+      // Do NOT remember the transport yet: a connect probe is not
+      // proof writes work (MP211 connects SPP, refuses writes).
+      // Test print / receipt print saves it after a real write.
       if (!mounted) return;
       setState(() => _btConnected = true);
       showSnack(context, '${state.s.btConnected} (${kind.name.toUpperCase()})');
