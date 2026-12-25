@@ -360,6 +360,34 @@ class Strings {
     'Bluetooth ပုံနှိပ်စက် ချိတ်မရပါ။ စက်ဖွင့်ထားပြီး pair လုပ်ထားတာ စစ်ပါ။',
     'Could not connect to Bluetooth printer. Check it is on and paired.',
   );
+  String get btConnectFailed => _t(
+    'ပုံနှိပ်စက်က ချိတ်ဆက်မှု လက်မခံပါ။ စက်ဖွင့်ထားလား၊ တခြား ဖုန်း/app ချိတ်ထားလား စစ်ပြီး ထပ်စမ်းပါ။',
+    'Printer refused the connection. Check it is on and not connected to another phone/app, then retry.',
+  );
+  String get btWriteFailed => _t(
+    'ချိတ်ဆက်ပြီးမှ ပုံနှိပ်ဒေတာ ပို့မရပါ။ စက်ဖွင့်/ပိတ် ပြန်လုပ်ပြီး ထပ်စမ်းပါ။',
+    'Connected, but sending print data failed. Restart the printer and retry.',
+  );
+  String get btTimeout => _t(
+    'Bluetooth ပုံနှိပ်စက် အချိန်ကြာ၍ ရပ်လိုက်သည်။ စက်အနီးမှာ ထပ်စမ်းပါ။',
+    'Bluetooth printer timed out. Move closer and retry.',
+  );
+  String get btPermissionPermanent => _t(
+    'Bluetooth ခွင့်ပြုချက် ပိတ်ထားသည်။ ဖုန်း Setting > App > Mm Shop > Permissions မှာ Nearby devices ဖွင့်ပေးပါ။',
+    'Bluetooth permission is blocked. Enable Nearby devices in phone Settings > Apps > Mm Shop > Permissions.',
+  );
+  String get btShowAllDevices => _t('စက်အားလုံး ပြပါ', 'Show all devices');
+  String get btDiagnostics =>
+      _t('ပုံနှိပ်စက် အခြေနေ စစ်ဆေးချက်', 'Printer diagnostics');
+  String get btDiagSaved => _t('သိမ်းထားသော စက်', 'Saved printer');
+  String get btDiagPermission => _t('ခွင့်ပြုချက်', 'Permission');
+  String get btDiagBluetooth => _t('Bluetooth', 'Bluetooth');
+  String get btDiagConnection => _t('ချိတ်ဆက်မှု', 'Connection');
+  String get btDiagLastError => _t('နောက်ဆုံး အမှား', 'Last error');
+  String get btDiagRefresh => _t('ပြန်စစ်ပါ', 'Refresh');
+  String get btDiagNone => _t('မရှိပါ', 'None');
+  String get btDiagOn => _t('ဖွင့်ထားသည်', 'On');
+  String get btDiagOff => _t('ပိတ်ထားသည်', 'Off');
   String get last7Days => _t('နောက်ဆုံး ၇ ရက် အရောင်း', 'Last 7 days sales');
   String get newSale => _t('အရောင်း အသစ်', 'New sale');
   String get outOfStock => _t('ကုန်ပြီ', 'Out of stock');
