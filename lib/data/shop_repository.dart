@@ -477,7 +477,7 @@ class ShopRepository {
       tableMode: map['table_mode'] == '1',
       tableCount: int.tryParse(map['table_count'] ?? '') ?? 10,
       themeColor: int.tryParse(map['theme_color'] ?? '') ?? 0xFF00796B,
-      printPaperMm: int.tryParse(map['print_paper_mm'] ?? '') ?? 80,
+      printPaperMm: int.tryParse(map['print_paper_mm'] ?? '') ?? 58,
       printFontScale: int.tryParse(map['print_font_scale'] ?? '') ?? 100,
       printLineSpacing: int.tryParse(map['print_line_spacing'] ?? '') ?? 100,
       printPaperSpacing: int.tryParse(map['print_paper_spacing'] ?? '') ?? 0,
