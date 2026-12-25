@@ -18,18 +18,22 @@ Future<void> handleReceiptPrint(
   required ShopSettings settings,
   required Strings s,
 }) async {
-  final hasBluetooth = BluetoothPrinterService.isSupported &&
+  final hasBluetooth =
+      BluetoothPrinterService.isSupported &&
       settings.btPrinterMac.trim().isNotEmpty;
   final hasLan = settings.printerIp.trim().isNotEmpty;
 
   if (hasBluetooth || hasLan) {
     try {
       await printThermalReceipt(
-          detail: detail, settings: settings, context: context);
+        detail: detail,
+        settings: settings,
+        context: context,
+      );
       if (context.mounted) showSnack(context, s.printDone);
-    } on StateError catch (e) {
+    } on BtPrintException catch (e) {
       if (context.mounted) {
-        showSnack(context, printerErrorMessage(e.message, s));
+        showSnack(context, printerErrorMessage(e, s));
       }
     } catch (_) {
       if (context.mounted) showSnack(context, s.printFailed);
@@ -53,32 +57,38 @@ Future<void> handleReceiptPrint(
             const SizedBox(height: 16),
             FilledButton.icon(
               icon: const Icon(Icons.bluetooth_outlined),
-              label: Text(s.connectPrinter,
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
+              label: Text(
+                s.connectPrinter,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
               onPressed: () => Navigator.pop(ctx, 'connect'),
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
               icon: const Icon(Icons.picture_as_pdf_outlined),
-              label: Text(s.savePdf,
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
+              label: Text(
+                s.savePdf,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
               onPressed: () => Navigator.pop(ctx, 'save'),
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
               icon: const Icon(Icons.share_outlined),
-              label: Text(s.sharePdf,
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
+              label: Text(
+                s.sharePdf,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
               onPressed: () => Navigator.pop(ctx, 'share'),
             ),
           ],
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: Text(s.cancel),
-        ),
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.cancel)),
       ],
     ),
   );
@@ -90,17 +100,27 @@ Future<void> handleReceiptPrint(
         MaterialPageRoute(
           builder: (_) => Scaffold(
             appBar: AppBar(
-                title: Text(s.settings,
-                    maxLines: 1, overflow: TextOverflow.ellipsis)),
+              title: Text(
+                s.settings,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
             body: const SettingsScreen(),
           ),
         ),
       );
     case 'save':
       await ReceiptService.printReceipt(
-          detail: detail, settings: settings, context: context);
+        detail: detail,
+        settings: settings,
+        context: context,
+      );
     case 'share':
       await ReceiptService.shareReceiptPdf(
-          detail: detail, settings: settings, context: context);
+        detail: detail,
+        settings: settings,
+        context: context,
+      );
   }
 }
