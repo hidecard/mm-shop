@@ -109,7 +109,11 @@ Uint8List escPosFeedDots(int dots) {
   return out.toBytes();
 }
 
-/// Raster payload for a whole receipt: [packRasterRows] bands,
+/// Raster payload for a whole receipt: [packRasterRows] bands
+/// of at most 64 rows (cheap MP211-class firmware has a small
+/// input buffer; one 256-row / 12KB GS v 0 block overflows it,
+/// bytes drop mid-raster and every following row shifts —
+/// Smith phone 2026-12-25 printed a uniform noise rectangle),
 /// but long all-white runs (the generous Myanmar line spacing
 /// leaves many) are replaced by an ESC J feed, and leading /
 /// trailing blank rows are dropped. A 2-item receipt at 576 dots
@@ -121,7 +125,7 @@ Uint8List escPosFeedDots(int dots) {
 Uint8List packRasterReceipt(
   List<List<int>> grayscaleRows, {
   int threshold = 128,
-  int bandRows = 256,
+  int bandRows = 64,
   int whiteRunMin = 20,
 }) {
   bool isWhite(List<int> row) => row.every((v) => v >= threshold);
