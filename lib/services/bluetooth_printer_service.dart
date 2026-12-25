@@ -3,8 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart' show BuildContext;
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:permission_handler/permission_handler.dart';
-import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 import 'package:universal_ble/universal_ble.dart';
 
 import '../models/models.dart';
@@ -95,41 +95,131 @@ class BtPrintException implements Exception {
       : 'BtPrintException($stage: $detail)';
 }
 
-/// Transport seam over print_bluetooth_thermal so the
-/// connect/write/retry logic is unit-testable with a fake.
+/// Result of one native SPP operation. [detail] carries the
+/// socket type tried and the native exception message so
+/// diagnostics show the real failure (the old plugin returned a
+/// bare false). [bytesWritten] is payload bytes accepted by the
+/// printer during a write call.
+class BtOpResult {
+  final bool ok;
+  final String detail;
+  final int bytesWritten;
+  const BtOpResult(this.ok, {this.detail = '', this.bytesWritten = 0});
+}
+
+/// Transport seam over the own Android SPP platform channel
+/// (SppPrinterChannel.kt) so connect/write/retry logic is
+/// unit-testable with a fake.
 ///
-/// Plugin 1.2.1 native semantics that shape this design (read from
-/// the bundled Kotlin source):
-/// - `connect` returns false immediately if a previous output
-///   stream object still exists, even a dead one — so a stale
-///   connection MUST be disconnected before connecting again.
-/// - `connectionStatus` probes by writing a space byte; on failure
-///   it nulls the stream WITHOUT closing the socket, leaking a
-///   half-open RFCOMM session the printer then rejects on
-///   reconnect. We therefore never probe; we track our own state
-///   and always disconnect-then-connect fresh before printing.
-/// - `writeBytes` returns false when there is no stream or the
-///   socket write throws; it prepends a newline to every call.
-/// - Without BLUETOOTH_CONNECT on Android 12+ most native calls
-///   return without completing the future at all — permission is
-///   checked/requested first, and every call has a timeout.
+/// Why own transport: print_bluetooth_thermal 1.2.1 failed on
+/// Smith's MP211 (classic-only, beeps twice, connect OK, write
+/// refused at byte 0, 2026-12-25) and hid the native error; it
+/// also leaked half-open sockets via its connectionStatus probe.
+/// The native channel tries secure/insecure/reflection RFCOMM in
+/// order, cancels discovery first, and reports stage detail.
 abstract class BtTransport {
-  Future<bool> connect(String mac);
-  Future<bool> write(List<int> bytes);
+  Future<BtOpResult> connect(String mac);
+  Future<BtOpResult> write(List<int> bytes);
   Future<bool> disconnect();
 }
 
-class _PluginTransport implements BtTransport {
-  @override
-  Future<bool> connect(String mac) =>
-      PrintBluetoothThermal.connect(macPrinterAddress: mac);
+/// Dart side of the native SPP channel. Method names/keys are the
+/// contract with SppPrinterChannel.kt — keep in sync.
+class SppPrinterChannel {
+  SppPrinterChannel([MethodChannel? channel])
+    : _channel = channel ?? const MethodChannel(channelName);
+
+  static const channelName = 'com.hidecard.mmshop/spp_printer';
+  final MethodChannel _channel;
+
+  Future<bool> isEnabled() async {
+    try {
+      return await _channel.invokeMethod<bool>('isEnabled') ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<bool> isConnected() async {
+    try {
+      return await _channel.invokeMethod<bool>('isConnected') ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// Paired devices from native. Throws [BtPrintException]
+  /// permission/off with the native message.
+  Future<List<BtDevice>> pairedDevices() async {
+    final List<dynamic>? raw;
+    try {
+      raw = await _channel.invokeListMethod<dynamic>('pairedDevices');
+    } on PlatformException catch (e) {
+      throw BtPrintException(
+        e.code == 'off' ? 'off' : 'permission',
+        e.message ?? e.code,
+      );
+    }
+    return [
+      for (final entry in raw ?? const [])
+        if (entry is Map && (entry['mac'] as String? ?? '').isNotEmpty)
+          BtDevice(
+            (entry['name'] as String?)?.isNotEmpty == true
+                ? entry['name'] as String
+                : entry['mac'] as String,
+            entry['mac'] as String,
+          ),
+    ];
+  }
+
+  Future<BtOpResult> connect(String mac) => _op('connect', {'mac': mac});
+
+  Future<BtOpResult> write(List<int> bytes) =>
+      _op('write', {'bytes': Uint8List.fromList(bytes)});
+
+  Future<bool> disconnect() async {
+    try {
+      return await _channel.invokeMethod<bool>('disconnect') ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  Future<BtOpResult> _op(String method, Map<String, Object?> args) async {
+    final Map<dynamic, dynamic>? raw;
+    try {
+      raw = await _channel.invokeMapMethod<dynamic, dynamic>(method, args);
+    } on PlatformException catch (e) {
+      return BtOpResult(false, detail: '${e.code}: ${e.message ?? ''}'.trim());
+    }
+    if (raw == null) return const BtOpResult(false, detail: 'no native reply');
+    final ok = raw['ok'] == true;
+    final socketType = raw['socketType'] as String?;
+    final error = raw['error'] as String?;
+    final detail = [
+      if (socketType != null && socketType.isNotEmpty) 'socket=$socketType',
+      if (error != null && error.isNotEmpty) error,
+    ].join(' ');
+    return BtOpResult(
+      ok,
+      detail: detail,
+      bytesWritten: (raw['bytesWritten'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class _NativeSppTransport implements BtTransport {
+  _NativeSppTransport(this._channel);
+  final SppPrinterChannel _channel;
 
   @override
-  Future<bool> write(List<int> bytes) =>
-      PrintBluetoothThermal.writeBytes(bytes);
+  Future<BtOpResult> connect(String mac) => _channel.connect(mac);
 
   @override
-  Future<bool> disconnect() => PrintBluetoothThermal.disconnect;
+  Future<BtOpResult> write(List<int> bytes) => _channel.write(bytes);
+
+  @override
+  Future<bool> disconnect() => _channel.disconnect();
 }
 
 /// Chunked write + fresh-connection + one full retry logic.
@@ -149,7 +239,7 @@ class BtPrinterCore {
   final Future<void> Function(Duration) _delay;
 
   /// Small chunks: SPP printer buffers overflow on one huge raster
-  /// payload, and the plugin flushes after every call.
+  /// payload; the native channel flushes after every call.
   final int chunkSize;
   final Duration chunkDelay;
 
@@ -162,7 +252,7 @@ class BtPrinterCore {
 
   /// MAC of the last successful connect through this core, and
   /// whether we believe the socket is still open. Tracked here —
-  /// never probed via the plugin (see [BtTransport] docs).
+  /// never probed natively (a probe write can kill the session).
   String? connectedMac;
   String? lastError;
   DateTime? lastAttemptAt;
@@ -186,9 +276,9 @@ class BtPrinterCore {
     await disconnect();
     await _delay(reconnectSettle);
     for (var attempt = 1; attempt <= 2; attempt++) {
-      bool ok;
+      BtOpResult result;
       try {
-        ok = await transport.connect(mac).timeout(connectTimeout);
+        result = await transport.connect(mac).timeout(connectTimeout);
       } on TimeoutException {
         lastError = 'connect timeout (attempt $attempt)';
         if (attempt == 2) {
@@ -206,18 +296,16 @@ class BtPrinterCore {
         await _delay(const Duration(milliseconds: 900));
         continue;
       }
-      if (ok) {
+      if (result.ok) {
         connectedMac = mac;
         // Let the printer finish opening the channel before data.
         await _delay(const Duration(milliseconds: 300));
         return;
       }
-      lastError = 'connect returned false (attempt $attempt)';
+      // Native detail names every socket type tried + exception.
+      lastError = 'connect failed (attempt $attempt) ${result.detail}'.trim();
       if (attempt == 2) {
-        throw BtPrintException(
-          'connect',
-          'printer refused connection (attempt $attempt)',
-        );
+        throw BtPrintException('connect', result.detail);
       }
       await disconnect();
       await _delay(const Duration(milliseconds: 900));
@@ -227,9 +315,11 @@ class BtPrinterCore {
   Future<void> _writeChunked(List<int> bytes) async {
     for (var i = 0; i < bytes.length; i += chunkSize) {
       final end = i + chunkSize > bytes.length ? bytes.length : i + chunkSize;
-      bool ok;
+      BtOpResult result;
       try {
-        ok = await transport.write(bytes.sublist(i, end)).timeout(writeTimeout);
+        result = await transport
+            .write(bytes.sublist(i, end))
+            .timeout(writeTimeout);
       } on TimeoutException {
         lastError = 'write timeout at byte $i/${bytes.length}';
         throw BtPrintException('timeout', 'write at byte $i', i);
@@ -237,9 +327,18 @@ class BtPrinterCore {
         lastError = 'write error at byte $i/${bytes.length}: $e';
         throw BtPrintException('write', 'byte $i: $e', i);
       }
-      if (!ok) {
-        lastError = 'write returned false at byte $i/${bytes.length}';
-        throw BtPrintException('write', 'byte $i of ${bytes.length}', i);
+      if (!result.ok) {
+        // Native may have accepted part of this chunk before the
+        // failure; that counts toward bytesSent (fallback rule).
+        final sent = i + result.bytesWritten.clamp(0, end - i);
+        lastError =
+            'write failed at byte $sent/${bytes.length} ${result.detail}'
+                .trim();
+        throw BtPrintException(
+          'write',
+          'byte $sent of ${bytes.length} ${result.detail}'.trim(),
+          sent,
+        );
       }
       if (end < bytes.length) await _delay(chunkDelay);
     }
@@ -718,6 +817,9 @@ class BtDualCore {
   }
 
   /// Connect probe for Settings: same fallback order, no payload.
+  /// A successful probe does NOT set [lastTransport]: MP211
+  /// connects over SPP yet refuses writes, so a transport is only
+  /// "working" (and remembered) after a successful write.
   Future<BtTransportKind> connectProbe({
     required String mac,
     required String name,
@@ -731,7 +833,6 @@ class BtDualCore {
         } else {
           await ble.connectProbe(mac, name);
         }
-        lastTransport = kind;
         lastError = null;
         return kind;
       } on BtPrintException catch (e) {
@@ -779,12 +880,15 @@ class BtDiagnostics {
 /// Uses the exact same ESC/POS raster payload as the LAN printer
 /// ([EscPosService.buildReceiptPayload]), so Burmese receipts print
 /// identically. On Windows/macOS every entry point throws
-/// [BtPrintException] `android_only` instead of touching the
-/// plugin, so desktop builds never crash.
+/// [BtPrintException] `android_only` instead of touching native
+/// Bluetooth, so desktop builds never crash.
 class BluetoothPrinterService {
   BluetoothPrinterService._();
 
-  static final BtPrinterCore _core = BtPrinterCore(_PluginTransport());
+  static final SppPrinterChannel _sppChannel = SppPrinterChannel();
+  static final BtPrinterCore _core = BtPrinterCore(
+    _NativeSppTransport(_sppChannel),
+  );
   static final BlePrinterCore _bleCore = BlePrinterCore(
     _UniversalBleTransport(),
   );
@@ -792,8 +896,8 @@ class BluetoothPrinterService {
 
   static bool get isSupported => Platform.isAndroid;
 
-  /// Tracked connection state (no plugin probe — probing can kill
-  /// a stale socket without closing it; see [BtTransport]).
+  /// Tracked connection state (no native probe — a probe write
+  /// can kill the session; see [BtTransport]).
   static bool get isConnected => _core.isConnected || _bleCore.isConnected;
   static String? get connectedMac => _core.connectedMac ?? _bleCore.connectedId;
   static String? get lastError => _dual.lastError ?? _core.lastError;
@@ -814,15 +918,14 @@ class BluetoothPrinterService {
     if (status.isPermanentlyDenied || status.isRestricted) {
       throw const BtPrintException('permission_permanent');
     }
+    if (!await _sppChannel.isEnabled()) {
+      throw const BtPrintException('off');
+    }
     if (!status.isGranted) {
       // Older Android: permission_handler may report denied while
-      // the plugin (install-time permission) is fine.
-      final pluginGranted =
-          await PrintBluetoothThermal.isPermissionBluetoothGranted;
-      if (!pluginGranted) throw const BtPrintException('permission');
-    }
-    if (!await PrintBluetoothThermal.bluetoothEnabled) {
-      throw const BtPrintException('off');
+      // the install-time BLUETOOTH permission is fine. Prove it by
+      // listing paired devices natively (needs CONNECT on 12+).
+      await _sppChannel.pairedDevices();
     }
   }
 
@@ -854,14 +957,10 @@ class BluetoothPrinterService {
   static Future<List<BtDevice>> pairedDevices() async {
     await _ensurePermission();
     try {
-      final list = await PrintBluetoothThermal.pairedBluetooths.timeout(
+      final list = await _sppChannel.pairedDevices().timeout(
         const Duration(seconds: 10),
       );
-      return sortBtDevices([
-        for (final d in list)
-          if (d.macAdress.isNotEmpty)
-            BtDevice(d.name.isEmpty ? d.macAdress : d.name, d.macAdress),
-      ]);
+      return sortBtDevices(list);
     } on BtPrintException {
       rethrow;
     } catch (e) {
@@ -870,8 +969,10 @@ class BluetoothPrinterService {
   }
 
   /// Connect probe — SPP fresh socket, BLE scan/connect on
-  /// refusal. Returns the transport that worked so Settings can
-  /// remember it. The caller saves name/MAC BEFORE calling this.
+  /// refusal. Returns the transport that connected for display
+  /// only; callers must NOT remember it until a write succeeds
+  /// (MP211 connects SPP, refuses writes). The caller saves
+  /// name/MAC BEFORE calling this.
   static Future<BtTransportKind> connect(
     String mac, {
     String name = '',
@@ -945,11 +1046,7 @@ class BluetoothPrinterService {
           : status.isPermanentlyDenied
           ? 'permanent'
           : 'denied';
-      try {
-        bluetoothOn = await PrintBluetoothThermal.bluetoothEnabled;
-      } catch (_) {
-        bluetoothOn = null;
-      }
+      bluetoothOn = await _sppChannel.isEnabled();
     }
     return BtDiagnostics(
       supported: isSupported,
