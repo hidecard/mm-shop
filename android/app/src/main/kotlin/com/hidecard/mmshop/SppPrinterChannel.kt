@@ -270,9 +270,13 @@ class SppPrinterChannel(private val context: Context) :
                 // (MP211 class) overflow and silently drop bytes
                 // on a fast raster stream; dropped bytes mid-GS v 0
                 // shift every following row into a noise rectangle
-                // (Smith phone 2026-12-25). 256B + 20ms pacing is
-                // ~12KB/s, under the print-head consumption rate.
-                val chunkSize = 256
+                // (Smith phone 2026-12-25). 128B + 15ms pacing is
+                // ~8.5KB/s native (Dart adds its own chunk delay on
+                // top, ~6KB/s end to end): a 30KB receipt takes
+                // ~5s, under the print-head consumption rate. The
+                // previous 256B/20ms still blacked out a real
+                // receipt on the MP211 (v1.3.6, 2026-12-25).
+                val chunkSize = 128
                 while (written < bytes.size) {
                     val end = minOf(written + chunkSize, bytes.size)
                     out.write(bytes, written, end - written)
@@ -280,7 +284,7 @@ class SppPrinterChannel(private val context: Context) :
                     written = end
                     if (written < bytes.size) {
                         try {
-                            Thread.sleep(20)
+                            Thread.sleep(15)
                         } catch (_: InterruptedException) {
                         }
                     }
