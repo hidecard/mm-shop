@@ -19,6 +19,7 @@ Future<Uint8List?> captureWidgetPng(
   BuildContext context,
   Widget child, {
   required double width,
+  double pixelRatio = 2,
 }) async {
   final key = GlobalKey();
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
@@ -50,7 +51,7 @@ Future<Uint8List?> captureWidgetPng(
     final boundary =
         key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
     if (boundary == null || boundary.debugNeedsPaint) return null;
-    final image = await boundary.toImage(pixelRatio: 2);
+    final image = await boundary.toImage(pixelRatio: pixelRatio);
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     return data?.buffer.asUint8List();
@@ -149,7 +150,7 @@ class ReceiptPaper extends StatelessWidget {
         '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
 
     final divider = Divider(
-      color: Colors.black54,
+      color: Colors.black,
       thickness: 2 * paperScale,
       height: 28 * paperScale,
     );
@@ -241,8 +242,10 @@ Future<Uint8List?> captureReceiptPng(
   BuildContext context, {
   required SaleDetail detail,
   required ShopSettings settings,
+  double pixelRatio = 2,
 }) => captureWidgetPng(
   context,
   ReceiptPaper(detail: detail, settings: settings),
   width: settings.printPaperMm == 58 ? 384 : ReceiptPaper.widthPx,
+  pixelRatio: pixelRatio,
 );
