@@ -28,6 +28,8 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Mm Shop uses Bluetooth to connect to a thermal receipt printer.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Mm Shop uses the camera to scan product barcodes. Images never leave this device.</string>
 	<key>CFBundleDisplayName</key>
