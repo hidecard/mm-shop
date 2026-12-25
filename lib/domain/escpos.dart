@@ -17,9 +17,11 @@ import 'dart:typed_data';
 Uint8List escPosInit() => Uint8List.fromList(const [0x1B, 0x40]);
 
 /// ESC d n — print and feed [lines] lines (clamped to 0–255).
-Uint8List escPosFeedLines(int lines) => Uint8List.fromList(
-      [0x1B, 0x64, lines < 0 ? 0 : (lines > 255 ? 255 : lines)],
-    );
+Uint8List escPosFeedLines(int lines) => Uint8List.fromList([
+  0x1B,
+  0x64,
+  lines < 0 ? 0 : (lines > 255 ? 255 : lines),
+]);
 
 /// GS V 0 — full paper cut. Feed first with [escPosFeedLines] so the
 /// last printed line clears the cutter.
@@ -61,10 +63,7 @@ Uint8List escPosTextLine(String text) {
 /// Ragged rows are padded with white pixels up to the widest row, and
 /// the width is padded up to a multiple of 8 pixels. Empty input
 /// produces just the 8-byte header with zero width and height.
-Uint8List packRasterRows(
-  List<List<int>> grayscaleRows, {
-  int threshold = 128,
-}) {
+Uint8List packRasterRows(List<List<int>> grayscaleRows, {int threshold = 128}) {
   var maxWidth = 0;
   for (final row in grayscaleRows) {
     if (row.length > maxWidth) maxWidth = row.length;
@@ -91,6 +90,83 @@ Uint8List packRasterRows(
         }
       }
       out.addByte(packed);
+    }
+  }
+  return out.toBytes();
+}
+
+/// ESC J n — print and feed [dots] dot rows (chunked at 255).
+/// Used to skip blank paper inside a raster receipt instead of
+/// sending hundreds of all-white raster rows over Bluetooth.
+Uint8List escPosFeedDots(int dots) {
+  final out = BytesBuilder(copy: false);
+  var left = dots;
+  while (left > 0) {
+    final n = left > 255 ? 255 : left;
+    out.add([0x1B, 0x4A, n]);
+    left -= n;
+  }
+  return out.toBytes();
+}
+
+/// Raster payload for a whole receipt: [packRasterRows] bands,
+/// but long all-white runs (the generous Myanmar line spacing
+/// leaves many) are replaced by an ESC J feed, and leading /
+/// trailing blank rows are dropped. A 2-item receipt at 576 dots
+/// was 114,405 bytes of mostly white rows (Smith MP211,
+/// 2026-12-25); skipping white runs cuts Bluetooth transfer time
+/// roughly in proportion to the blank fraction. Short white gaps
+/// (< [whiteRunMin] rows) stay in the raster so line spacing
+/// inside text is untouched.
+Uint8List packRasterReceipt(
+  List<List<int>> grayscaleRows, {
+  int threshold = 128,
+  int bandRows = 256,
+  int whiteRunMin = 20,
+}) {
+  bool isWhite(List<int> row) => row.every((v) => v >= threshold);
+  var start = 0;
+  var end = grayscaleRows.length;
+  while (start < end && isWhite(grayscaleRows[start])) {
+    start++;
+  }
+  while (end > start && isWhite(grayscaleRows[end - 1])) {
+    end--;
+  }
+  final out = BytesBuilder(copy: false);
+  var i = start;
+  while (i < end) {
+    // Collect an ink band up to the next long white run / cap.
+    final bandStart = i;
+    var whiteRun = 0;
+    while (i < end && i - bandStart < bandRows) {
+      whiteRun = isWhite(grayscaleRows[i]) ? whiteRun + 1 : 0;
+      i++;
+      if (whiteRun >= whiteRunMin) {
+        i -= whiteRun;
+        break;
+      }
+    }
+    if (i > bandStart) {
+      out.add(
+        packRasterRows(
+          grayscaleRows.sublist(bandStart, i),
+          threshold: threshold,
+        ),
+      );
+    }
+    // Skip the white run as a dot feed.
+    var skip = 0;
+    while (i < end && isWhite(grayscaleRows[i])) {
+      i++;
+      skip++;
+    }
+    if (skip >= whiteRunMin && i < end) {
+      out.add(escPosFeedDots(skip));
+    } else if (skip > 0 && i < end) {
+      // Short gap that ended the band only via the band cap:
+      // keep it as raster rows at the start of the next band.
+      i -= skip;
     }
   }
   return out.toBytes();
