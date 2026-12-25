@@ -1022,6 +1022,7 @@ class BluetoothPrinterService {
     String mac, {
     String name = '',
     BtTransportKind? remembered,
+    int paperMm = 58,
     Future<void> Function(BtTransportKind kind)? onTransportInvalidated,
   }) async {
     _guard();
@@ -1030,7 +1031,10 @@ class BluetoothPrinterService {
     return _dual.printBytes(
       mac: mac,
       name: name,
-      bytes: EscPosService.testPayload('Bluetooth printer OK'),
+      bytes: EscPosService.testPayload(
+        'Bluetooth printer OK',
+        paperMm: paperMm,
+      ),
       remembered: remembered,
       onTransportInvalidated: onTransportInvalidated,
     );

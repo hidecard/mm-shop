@@ -30,9 +30,10 @@ class EscPosService {
   /// Wider rasters are scaled down to this so nothing is clipped.
   static const int _printerDots = 576;
 
-  /// Rows per GS v 0 raster band. Sending one huge raster can
-  /// overflow small printer buffers, so tall receipts go in bands.
-  static const int _bandRows = 256;
+  /// Rows per GS v 0 raster band. Cheap printer buffers overflow
+  /// on one huge raster (dropped bytes = noise rectangle), so
+  /// tall receipts go in small bands with paced transport writes.
+  static const int _bandRows = 64;
 
   /// Prints [detail] to the printer at `settings.printerIp` and kicks
   /// the cash drawer open afterwards.
@@ -103,15 +104,40 @@ class EscPosService {
     return payload.toBytes();
   }
 
-  /// Short ASCII test page payload, shared by LAN and Bluetooth.
-  static Uint8List testPayload(String line2) {
+  /// Short test page payload, shared by LAN and Bluetooth: ASCII
+  /// text lines PLUS a raster pattern (border + checker + stripes
+  /// at the selected paper width) so one phone test distinguishes
+  /// text mode vs raster mode vs wrong paper width: text OK +
+  /// pattern noise = raster/buffer problem; pattern clipped or
+  /// wrapped = paper width setting wrong for this printer.
+  static Uint8List testPayload(String line2, {int paperMm = 58}) {
+    final dots = paperMm == 58 ? 384 : _printerDots;
     final payload = BytesBuilder(copy: false)
       ..add(escPosInit())
       ..add(escPosTextLine('Mm Shop test print'))
       ..add(escPosTextLine(line2))
+      ..add(escPosTextLine('Paper: ${paperMm}mm / $dots dots'))
+      ..add(packRasterRows(testPatternRows(dots)))
+      ..add(escPosTextLine('Raster pattern above'))
       ..add(escPosFeedLines(3))
       ..add(escPosCut());
     return payload.toBytes();
+  }
+
+  /// Border + 24px checkerboard + vertical stripes, [dots] wide.
+  static List<List<int>> testPatternRows(int dots) {
+    const height = 96;
+    return [
+      for (var y = 0; y < height; y++)
+        [
+          for (var x = 0; x < dots; x++)
+            (y < 3 || y >= height - 3 || x < 3 || x >= dots - 3)
+                ? 0 // border: shows clipping/wrap at paper edges
+                : y < 48
+                ? (((x ~/ 24) + (y ~/ 24)) % 2 == 0 ? 0 : 255)
+                : ((x ~/ 12) % 2 == 0 ? 0 : 255),
+        ],
+    ];
   }
 
   /// Sends a short ASCII test page to the printer at [ip] so the shop
