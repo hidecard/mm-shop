@@ -348,7 +348,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final kind = await BluetoothPrinterService.testPrint(
         state.settings.btPrinterMac,
         name: state.settings.btPrinterName,
-        paperMm: state.settings.printPaperMm,
         remembered: btTransportKindFromName(state.settings.btPrinterTransport),
         // Remembered transport refused before printing anything:
         // forget it so the next attempt tries the other one first.
@@ -1019,6 +1018,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       onSelectionChanged: (v) => state.updateSettings(
                         state.settings.copyWith(printPaperMm: v.first),
                       ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      s.btPaperNote,
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 12),
                     field(_logoText, s.logoText),
