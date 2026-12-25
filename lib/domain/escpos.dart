@@ -110,7 +110,7 @@ Uint8List escPosFeedDots(int dots) {
 }
 
 /// Raster payload for a whole receipt: [packRasterRows] bands
-/// of at most 64 rows (cheap MP211-class firmware has a small
+/// of at most 32 rows (cheap MP211-class firmware has a small
 /// input buffer; one 256-row / 12KB GS v 0 block overflows it,
 /// bytes drop mid-raster and every following row shifts —
 /// Smith phone 2026-12-25 printed a uniform noise rectangle),
@@ -125,7 +125,7 @@ Uint8List escPosFeedDots(int dots) {
 Uint8List packRasterReceipt(
   List<List<int>> grayscaleRows, {
   int threshold = 128,
-  int bandRows = 64,
+  int bandRows = 32,
   int whiteRunMin = 20,
 }) {
   bool isWhite(List<int> row) => row.every((v) => v >= threshold);
