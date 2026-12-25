@@ -48,6 +48,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _btBusy = false;
   bool _btConnected = false;
   bool _btScanned = false;
+  bool _btShowAll = false;
+  BtDiagnostics? _btDiag;
   int _seenRevision = -1;
 
   @override
@@ -275,17 +277,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _btBusy = true);
     try {
       final devices = await BluetoothPrinterService.pairedDevices();
-      final connected = await BluetoothPrinterService.isConnected;
+      final connected = BluetoothPrinterService.isConnected;
+      final diag = await BluetoothPrinterService.diagnostics(state.settings);
       if (!mounted) return;
       setState(() {
         _btDevices = devices;
         _btConnected = connected;
         _btScanned = true;
+        _btDiag = diag;
       });
       if (devices.isEmpty) showSnack(context, state.s.btNoneFound);
-    } on StateError catch (e) {
+    } on BtPrintException catch (e) {
       if (mounted) {
-        showSnack(context, printerErrorMessage(e.message, state.s));
+        showSnack(context, printerErrorMessage(e, state.s));
       }
     } finally {
       if (mounted) setState(() => _btBusy = false);
@@ -305,9 +309,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) return;
       setState(() => _btConnected = true);
       showSnack(context, state.s.btConnected);
-    } on StateError catch (e) {
+    } on BtPrintException catch (e) {
       if (mounted) {
-        showSnack(context, printerErrorMessage(e.message, state.s));
+        showSnack(context, printerErrorMessage(e, state.s));
       }
     } finally {
       if (mounted) setState(() => _btBusy = false);
@@ -376,10 +380,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 8),
               Text(s.btNoneFound),
             ],
-            for (final device in _btDevices)
+            if (_btScanned && _btDevices.isNotEmpty)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(s.btShowAllDevices),
+                value: _btShowAll,
+                onChanged: (v) => setState(() => _btShowAll = v),
+              ),
+            for (final device in _btDevices.where(
+              (d) =>
+                  _btShowAll ||
+                  d.likelyPrinter ||
+                  d.mac == savedMac ||
+                  !_btDevices.any((x) => x.likelyPrinter),
+            ))
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.print_outlined),
+                leading: Icon(
+                  device.likelyPrinter
+                      ? Icons.print_outlined
+                      : Icons.bluetooth_outlined,
+                ),
                 title: Text(
                   device.name,
                   maxLines: 1,
@@ -432,12 +453,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             if (!mounted) return;
                             setState(() => _btConnected = true);
                             showSnack(context, s.printDone);
-                          } on StateError catch (e) {
+                          } on BtPrintException catch (e) {
                             if (mounted) {
-                              showSnack(
-                                context,
-                                printerErrorMessage(e.message, s),
-                              );
+                              showSnack(context, printerErrorMessage(e, s));
                             }
                           } finally {
                             if (mounted) {
@@ -491,11 +509,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   if (!mounted) return;
                                   setState(() => _btConnected = true);
                                   showSnack(context, s.printDone);
-                                } on StateError catch (e) {
+                                } on BtPrintException catch (e) {
                                   if (mounted) {
                                     showSnack(
                                       context,
-                                      printerErrorMessage(e.message, s),
+                                      printerErrorMessage(e, s),
                                     );
                                   }
                                 } finally {
@@ -531,6 +549,63 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 ),
             ],
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    s.btDiagnostics,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: Text(s.btDiagRefresh),
+                  onPressed: () async {
+                    final diag = await BluetoothPrinterService.diagnostics(
+                      state.settings,
+                    );
+                    if (mounted) {
+                      setState(() {
+                        _btDiag = diag;
+                        _btConnected = diag.trackedConnected;
+                      });
+                    }
+                  },
+                ),
+              ],
+            ),
+            Builder(
+              builder: (context) {
+                final d = _btDiag;
+                final lines = <String>[
+                  '${s.btDiagSaved}: ${savedName.isEmpty ? s.btDiagNone : savedName} · ${savedMac.isEmpty ? s.btDiagNone : savedMac}',
+                  if (d != null) ...[
+                    '${s.btDiagPermission}: ${d.permission}',
+                    '${s.btDiagBluetooth}: ${d.bluetoothOn == null
+                        ? '?'
+                        : d.bluetoothOn!
+                        ? s.btDiagOn
+                        : s.btDiagOff}',
+                    '${s.btDiagConnection}: ${d.trackedConnected ? '${s.btConnected} · ${d.connectedMac ?? ''}' : s.btDisconnected}',
+                    '${s.btDiagLastError}: ${d.lastError ?? s.btDiagNone}',
+                  ],
+                ];
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final line in lines)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: SelectableText(
+                          line,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
           ],
         ],
       ),
