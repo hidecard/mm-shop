@@ -17,6 +17,7 @@ Future<void> handleReceiptPrint(
   required SaleDetail detail,
   required ShopSettings settings,
   required Strings s,
+  Future<void> Function(BtTransportKind kind)? onTransport,
 }) async {
   final hasBluetooth =
       BluetoothPrinterService.isSupported &&
@@ -29,6 +30,7 @@ Future<void> handleReceiptPrint(
         detail: detail,
         settings: settings,
         context: context,
+        onTransport: onTransport,
       );
       if (context.mounted) showSnack(context, s.printDone);
     } on BtPrintException catch (e) {
