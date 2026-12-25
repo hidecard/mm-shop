@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mm_shop/services/bluetooth_printer_service.dart';
 
@@ -8,26 +9,33 @@ class FakeTransport implements BtTransport {
   /// Results consumed in order; last value repeats.
   List<bool> connectResults = [true];
   List<bool> writeResults = [true];
+  String connectDetail = '';
+  String writeDetail = '';
+  int writeBytesWritten = 0;
   int _connects = 0;
   int _writes = 0;
 
   @override
-  Future<bool> connect(String mac) async {
+  Future<BtOpResult> connect(String mac) async {
     calls.add('connect:$mac');
     final i = _connects < connectResults.length
         ? _connects
         : connectResults.length - 1;
     _connects++;
-    return connectResults[i];
+    return BtOpResult(connectResults[i], detail: connectDetail);
   }
 
   @override
-  Future<bool> write(List<int> bytes) async {
+  Future<BtOpResult> write(List<int> bytes) async {
     calls.add('write:${bytes.length}');
     writes.add(bytes);
     final i = _writes < writeResults.length ? _writes : writeResults.length - 1;
     _writes++;
-    return writeResults[i];
+    return BtOpResult(
+      writeResults[i],
+      detail: writeDetail,
+      bytesWritten: writeResults[i] ? bytes.length : writeBytesWritten,
+    );
   }
 
   @override
@@ -81,7 +89,7 @@ void main() {
         ),
       );
       expect(c.isConnected, isFalse);
-      expect(c.lastError, contains('connect returned false'));
+      expect(c.lastError, contains('connect failed'));
     });
 
     test('write failure reconnects and rewrites whole payload once', () async {
@@ -105,7 +113,7 @@ void main() {
               .having((e) => e.detail, 'detail', contains('byte 0')),
         ),
       );
-      expect(c.lastError, contains('write returned false'));
+      expect(c.lastError, contains('write failed'));
     });
   });
 
@@ -129,6 +137,7 @@ void main() {
       expect(sorted.first.name, 'MP211');
     });
   });
+  channelTests();
   bleTests();
 }
 
@@ -398,6 +407,166 @@ void bleTests() {
       expect(btTransportOrder(BtTransportKind.ble).first, BtTransportKind.ble);
       expect(btTransportKindFromName('ble'), BtTransportKind.ble);
       expect(btTransportKindFromName(''), isNull);
+    });
+  });
+}
+
+void channelTests() {
+  group('native SPP channel contract', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel(SppPrinterChannel.channelName);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+
+    void mock(Future<Object?> Function(MethodCall call) handler) {
+      calls.clear();
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return handler(call);
+      });
+    }
+
+    tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    test('connect sends mac, parses socketType detail', () async {
+      mock(
+        (call) async => {'ok': true, 'socketType': 'insecure', 'error': null},
+      );
+      final result = await SppPrinterChannel(
+        channel,
+      ).connect('DC:0D:51:3F:90:8D');
+      expect(calls.single.method, 'connect');
+      expect(calls.single.arguments, {'mac': 'DC:0D:51:3F:90:8D'});
+      expect(result.ok, isTrue);
+      expect(result.detail, 'socket=insecure');
+    });
+
+    test('connect failure keeps every socket type + native error', () async {
+      mock(
+        (call) async => {
+          'ok': false,
+          'socketType': null,
+          'error':
+              'secure: IOException read failed; insecure: IOException '
+              'read failed; reflection-insecure-1: IOException',
+        },
+      );
+      final result = await SppPrinterChannel(channel).connect('AA');
+      expect(result.ok, isFalse);
+      expect(result.detail, contains('reflection-insecure-1'));
+    });
+
+    test('write sends Uint8List, parses bytesWritten + error', () async {
+      mock(
+        (call) async => {
+          'ok': false,
+          'bytesWritten': 100,
+          'socketType': 'secure',
+          'error': 'IOException: Broken pipe',
+        },
+      );
+      final result = await SppPrinterChannel(channel).write([1, 2, 3]);
+      expect(calls.single.method, 'write');
+      expect(
+        (calls.single.arguments as Map)['bytes'],
+        isA<Uint8List>().having((b) => b.length, 'length', 3),
+      );
+      expect(result.bytesWritten, 100);
+      expect(result.detail, contains('socket=secure'));
+      expect(result.detail, contains('Broken pipe'));
+    });
+
+    test(
+      'pairedDevices parses name/mac, empty name falls back to mac',
+      () async {
+        mock(
+          (call) async => [
+            {'name': 'MP211', 'mac': 'DC:0D:51:3F:90:8D'},
+            {'name': '', 'mac': 'AA:BB'},
+            {'name': 'ghost', 'mac': ''},
+          ],
+        );
+        final devices = await SppPrinterChannel(channel).pairedDevices();
+        expect(devices.map((d) => d.name), ['MP211', 'AA:BB']);
+        expect(devices.first.mac, 'DC:0D:51:3F:90:8D');
+      },
+    );
+
+    test('pairedDevices permission error maps to stage permission', () async {
+      mock((call) async {
+        throw PlatformException(code: 'permission', message: 'not granted');
+      });
+      await expectLater(
+        SppPrinterChannel(channel).pairedDevices(),
+        throwsA(
+          isA<BtPrintException>()
+              .having((e) => e.stage, 'stage', 'permission')
+              .having((e) => e.detail, 'detail', 'not granted'),
+        ),
+      );
+    });
+
+    test('isEnabled/isConnected/disconnect booleans', () async {
+      mock((call) async => true);
+      final spp = SppPrinterChannel(channel);
+      expect(await spp.isEnabled(), isTrue);
+      expect(await spp.isConnected(), isTrue);
+      expect(await spp.disconnect(), isTrue);
+      expect(calls.map((c) => c.method), [
+        'isEnabled',
+        'isConnected',
+        'disconnect',
+      ]);
+    });
+
+    test('native write detail reaches core lastError + exception', () async {
+      final t = FakeTransport()
+        ..writeResults = [false]
+        ..writeDetail = 'socket=secure IOException: Broken pipe';
+      final c = core(t);
+      await expectLater(
+        c.printBytes('AA', List.filled(48, 1)),
+        throwsA(
+          isA<BtPrintException>()
+              .having((e) => e.stage, 'stage', 'write')
+              .having((e) => e.bytesSent, 'bytesSent', 0)
+              .having((e) => e.detail, 'detail', contains('Broken pipe')),
+        ),
+      );
+      expect(c.lastError, contains('socket=secure'));
+    });
+
+    test('partial native chunk counts toward bytesSent', () async {
+      final t = FakeTransport()
+        ..writeResults = [false]
+        ..writeBytesWritten = 100;
+      final c = core(t);
+      await expectLater(
+        c.printBytes('AA', List.filled(600, 1)),
+        throwsA(
+          isA<BtPrintException>().having(
+            (e) => e.bytesSent,
+            'bytesSent',
+            200, // 100 per attempt x2
+          ),
+        ),
+      );
+    });
+
+    test('connect probe success does not mark working transport', () async {
+      final spp = FakeTransport();
+      final ble = FakeBleTransport();
+      final d = BtDualCore(
+        BtPrinterCore(spp, delay: (_) async {}),
+        BlePrinterCore(ble, delay: (_) async {}),
+      );
+      final kind = await d.connectProbe(mac: 'AA', name: 'MP211');
+      expect(kind, BtTransportKind.spp);
+      expect(d.lastTransport, isNull);
+      // Only a successful write marks it.
+      await d.printBytes(mac: 'AA', name: 'MP211', bytes: [1]);
+      expect(d.lastTransport, BtTransportKind.spp);
     });
   });
 }
