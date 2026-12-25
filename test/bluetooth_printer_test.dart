@@ -129,4 +129,192 @@ void main() {
       expect(sorted.first.name, 'MP211');
     });
   });
+  bleTests();
+}
+
+class FakeBleTransport implements BleTransport {
+  final List<String> calls = [];
+  final List<List<int>> writes = [];
+  final List<bool> writeModes = [];
+  bool found = true;
+  bool connectOk = true;
+  int mtu = 247;
+  List<BleSvcInfo> services = const [
+    BleSvcInfo('0000fff0-0000-1000-8000-00805f9b34fb', [
+      BleCharInfo(
+        '0000fff1-0000-1000-8000-00805f9b34fb',
+        canWrite: true,
+        canWriteWithoutResponse: true,
+      ),
+    ]),
+  ];
+
+  @override
+  Future<BleFoundDevice?> scanFor({
+    required String mac,
+    required String name,
+    required Duration timeout,
+  }) async {
+    calls.add('scan:$mac/$name');
+    return found ? BleFoundDevice(mac.toLowerCase(), name) : null;
+  }
+
+  @override
+  Future<void> connect(String deviceId) async {
+    calls.add('connect:$deviceId');
+    if (!connectOk) throw Exception('refused');
+  }
+
+  @override
+  Future<List<BleSvcInfo>> discover(String deviceId) async => services;
+
+  @override
+  Future<int> requestMtu(String deviceId, int mtu) async => this.mtu;
+
+  @override
+  Future<void> write(
+    String deviceId,
+    BleWriteTarget target,
+    List<int> bytes, {
+    required bool withoutResponse,
+  }) async {
+    calls.add('write:${bytes.length}');
+    writes.add(bytes);
+    writeModes.add(withoutResponse);
+  }
+
+  @override
+  Future<void> disconnect(String deviceId) async {
+    calls.add('disconnect:$deviceId');
+  }
+}
+
+void bleTests() {
+  group('BLE printer core', () {
+    test('chunk size follows MTU-3 with 20 floor and 512 cap', () {
+      expect(bleChunkSize(23), 20);
+      expect(bleChunkSize(247), 244);
+      expect(bleChunkSize(512), 509);
+      expect(bleChunkSize(1024), 512);
+      expect(bleChunkSize(0), 20);
+    });
+
+    test('picks known FFF0/FFF1 pair, acknowledged write first', () {
+      final target = pickBleWriteTarget(const [
+        BleSvcInfo('1800', [BleCharInfo('2a00', canWrite: true)]),
+        BleSvcInfo('0000fff0-0000-1000-8000-00805f9b34fb', [
+          BleCharInfo(
+            '0000fff1-0000-1000-8000-00805f9b34fb',
+            canWrite: true,
+            canWriteWithoutResponse: true,
+          ),
+        ]),
+      ]);
+      expect(target, isNotNull);
+      expect(target!.characteristicUuid, contains('fff1'));
+      expect(target.withoutResponse, isFalse);
+    });
+
+    test('falls back to first writable, WNR-only stays WNR', () {
+      final target = pickBleWriteTarget(const [
+        BleSvcInfo('1801', [BleCharInfo('2a05', canWrite: true)]),
+        BleSvcInfo('abcd', [
+          BleCharInfo('abce', canWriteWithoutResponse: true),
+        ]),
+      ]);
+      expect(target!.serviceUuid, 'abcd');
+      expect(target.withoutResponse, isTrue);
+      expect(pickBleWriteTarget(const []), isNull);
+    });
+
+    test('print scans, connects, chunks by MTU', () async {
+      final ble = FakeBleTransport();
+      final core = BlePrinterCore(ble, delay: (_) async {});
+      await core.printBytes('DC:0D:51:3F:90:8D', 'MP211', List.filled(600, 1));
+      expect(ble.writes.map((w) => w.length), [244, 244, 112]);
+      expect(ble.writeModes, [false, false, false]);
+      expect(core.lastStage, 'done');
+      expect(core.lastMtu, 247);
+    });
+
+    test('not found and no-writable stages are distinct', () async {
+      final ble = FakeBleTransport()..found = false;
+      final core = BlePrinterCore(ble, delay: (_) async {});
+      await expectLater(
+        core.printBytes('AA', 'MP211', [1]),
+        throwsA(
+          isA<BtPrintException>().having(
+            (e) => e.stage,
+            'stage',
+            'ble_not_found',
+          ),
+        ),
+      );
+      final ble2 = FakeBleTransport()..services = const [];
+      final core2 = BlePrinterCore(ble2, delay: (_) async {});
+      await expectLater(
+        core2.printBytes('AA', 'MP211', [1]),
+        throwsA(
+          isA<BtPrintException>().having(
+            (e) => e.stage,
+            'stage',
+            'ble_no_writable',
+          ),
+        ),
+      );
+    });
+  });
+
+  group('dual transport selection', () {
+    BtDualCore dual(FakeTransport spp, FakeBleTransport ble) => BtDualCore(
+      BtPrinterCore(spp, delay: (_) async {}),
+      BlePrinterCore(ble, delay: (_) async {}),
+    );
+
+    test('SPP refused falls back to BLE and reports ble', () async {
+      final spp = FakeTransport()..connectResults = [false];
+      final ble = FakeBleTransport();
+      final kind = await dual(
+        spp,
+        ble,
+      ).printBytes(mac: 'DC:0D:51:3F:90:8D', name: 'MP211', bytes: [1, 2, 3]);
+      expect(kind, BtTransportKind.ble);
+      expect(ble.calls.first, startsWith('scan:'));
+    });
+
+    test('remembered BLE is tried first, SPP untouched', () async {
+      final spp = FakeTransport();
+      final ble = FakeBleTransport();
+      final kind = await dual(spp, ble).printBytes(
+        mac: 'AA',
+        name: 'MP211',
+        bytes: [1],
+        remembered: BtTransportKind.ble,
+      );
+      expect(kind, BtTransportKind.ble);
+      expect(spp.calls, isEmpty);
+    });
+
+    test('SPP write failure does NOT fall back (no duplicate)', () async {
+      final spp = FakeTransport()..writeResults = [false];
+      final ble = FakeBleTransport();
+      await expectLater(
+        dual(spp, ble).printBytes(mac: 'AA', name: 'MP211', bytes: [1]),
+        throwsA(
+          isA<BtPrintException>().having((e) => e.stage, 'stage', 'write'),
+        ),
+      );
+      expect(ble.calls, isEmpty);
+    });
+
+    test('transport order + name parsing', () {
+      expect(btTransportOrder(null), [
+        BtTransportKind.spp,
+        BtTransportKind.ble,
+      ]);
+      expect(btTransportOrder(BtTransportKind.ble).first, BtTransportKind.ble);
+      expect(btTransportKindFromName('ble'), BtTransportKind.ble);
+      expect(btTransportKindFromName(''), isNull);
+    });
+  });
 }
