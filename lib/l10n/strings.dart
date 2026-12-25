@@ -388,6 +388,20 @@ class Strings {
   String get btDiagNone => _t('မရှိပါ', 'None');
   String get btDiagOn => _t('ဖွင့်ထားသည်', 'On');
   String get btDiagOff => _t('ပိတ်ထားသည်', 'Off');
+  String get btDiagTransport => _t('ချိတ်ဆက်နည်း', 'Transport');
+  String get btDiagBle => _t('BLE အခြေနေ', 'BLE state');
+  String get btBleNotFound => _t(
+    'BLE ဖြင့် ပုံနှိပ်စက် မတွေ့ပါ။ စက်ဖွင့်ထားပြီး အနီးမှာ ထားပြီး ထပ်စမ်းပါ။',
+    'Printer not found over BLE. Turn it on, keep it nearby and retry.',
+  );
+  String get btBleNoWritable => _t(
+    'ပုံနှိပ်စက်တွင် BLE ပုံနှိပ်ရန် လမ်းကြောင်း မတွေ့ပါ။',
+    'No BLE print channel found on this printer.',
+  );
+  String get btBleWriteFailed => _t(
+    'BLE ချိတ်ဆက်ပြီးမှ ပုံနှိပ်ဒေတာ ပို့မရပါ။ စက်ဖွင့်/ပိတ် ပြန်လုပ်ပြီး ထပ်စမ်းပါ။',
+    'Connected over BLE, but sending print data failed. Restart the printer and retry.',
+  );
   String get last7Days => _t('နောက်ဆုံး ၇ ရက် အရောင်း', 'Last 7 days sales');
   String get newSale => _t('အရောင်း အသစ်', 'New sale');
   String get outOfStock => _t('ကုန်ပြီ', 'Out of stock');
