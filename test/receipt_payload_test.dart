@@ -43,6 +43,7 @@ SaleDetail sampleDetail() => SaleDetail(
 );
 
 void main() {
+  decoderTests();
   group('packRasterReceipt white-run skipping', () {
     List<int> ink(int w) => List.filled(w, 0);
     List<int> white(int w) => List.filled(w, 255);
@@ -121,6 +122,88 @@ void main() {
       );
       expect(h58, lessThan(h80 * 0.75));
       expect(payload58, lessThan(payload80 * 0.55));
+    });
+  });
+}
+
+/// Decodes a GS v 0 / ESC J payload back into a bitmap the way a
+/// printer would, so tests assert on what actually prints.
+({int widthDots, int height, double blackRatio, int bands}) decodeRaster(
+  List<int> payload,
+) {
+  var i = 0;
+  var widthDots = 0;
+  var height = 0;
+  var black = 0;
+  var bands = 0;
+  while (i < payload.length) {
+    if (payload[i] == 0x1D && i + 7 < payload.length && payload[i + 1] == 0x76) {
+      expect(payload[i + 2], 0x30, reason: 'GS v 0');
+      expect(payload[i + 3], 0, reason: 'mode 0 normal');
+      final widthBytes = payload[i + 4] + payload[i + 5] * 256;
+      final rows = payload[i + 6] + payload[i + 7] * 256;
+      expect(rows, lessThanOrEqualTo(64), reason: 'small bands');
+      widthDots = widthBytes * 8;
+      height += rows;
+      bands++;
+      i += 8;
+      for (var b = 0; b < widthBytes * rows; b++, i++) {
+        var v = payload[i];
+        while (v != 0) {
+          black += v & 1;
+          v >>= 1;
+        }
+      }
+    } else if (payload[i] == 0x1B && payload[i + 1] == 0x4A) {
+      height += payload[i + 2]; // ESC J feed between bands
+      i += 3;
+    } else {
+      fail('unexpected byte ${payload[i]} at $i');
+    }
+  }
+  final total = widthDots * height;
+  return (
+    widthDots: widthDots,
+    height: height,
+    blackRatio: total == 0 ? 0 : black / total,
+    bands: bands,
+  );
+}
+
+void decoderTests() {
+  group('raster decoder (what the printer sees)', () {
+    // Synthetic text-like rows: sparse ink strokes on white.
+    List<List<int>> textRows(int dots, int rows) => [
+      for (var y = 0; y < rows; y++)
+        [
+          for (var x = 0; x < dots; x++)
+            (y % 30 >= 4 && y % 30 < 18 && x % 14 < 3 && x > 20 && x < dots - 20)
+                ? 0
+                : 255,
+        ],
+    ];
+
+    test('58mm: 384 dots, sane black ratio, not noise', () {
+      final d = decodeRaster(packRasterReceipt(textRows(384, 600)));
+      // ignore: avoid_print
+      print('58mm decoded: ${d.widthDots}x${d.height} bands=${d.bands} '
+          'black=${(d.blackRatio * 100).toStringAsFixed(1)}%');
+      expect(d.widthDots, 384);
+      expect(d.blackRatio, inInclusiveRange(0.02, 0.15));
+    });
+
+    test('80mm: 576 dots, sane black ratio', () {
+      final d = decodeRaster(packRasterReceipt(textRows(576, 600)));
+      expect(d.widthDots, 576);
+      expect(d.blackRatio, inInclusiveRange(0.02, 0.15));
+    });
+
+    test('bit order MSB first, 1=black', () {
+      final packed = packRasterRows([
+        [0, 255, 255, 255, 255, 255, 255, 0],
+      ]);
+      expect(packed.sublist(0, 8), [0x1D, 0x76, 0x30, 0, 1, 0, 1, 0]);
+      expect(packed[8], 0x81);
     });
   });
 }
