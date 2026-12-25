@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -116,6 +117,27 @@ void main() {
       await tester.pump();
       expect(find.byType(AppBar), findsOneWidget);
       expect(find.text('ဆိုင်ရှင်သာ လုပ်နိုင်သည်'), findsOneWidget);
+    });
+
+    test('no route wraps a screen that owns its AppBar (audit)', () {
+      // Smith 2026-12-25: Settings showed TWO "ဆက်တင်" bars —
+      // print_action pushed Scaffold+AppBar(body: SettingsScreen)
+      // and SettingsScreen has its own AppBar. Audit every lib
+      // file: no Scaffold body may be a *Screen widget (screens
+      // own their Scaffold/AppBar; dashboard quick-action wrap of
+      // Pos/Products is the exception — those have no AppBar and
+      // are built via a local page() helper, not body:).
+      final offenders = <String>[];
+      for (final f in Directory('lib').listSync(recursive: true)) {
+        if (f is! File || !f.path.endsWith('.dart')) continue;
+        final src = f.readAsStringSync();
+        for (final m in RegExp(
+          r'body:\s*(?:const\s+)?\w*Screen\(',
+        ).allMatches(src)) {
+          offenders.add('${f.path}: ${m.group(0)}');
+        }
+      }
+      expect(offenders, isEmpty, reason: offenders.join('\n'));
     });
 
     testWidgets('cashier opening profit report gets owner-only page', (

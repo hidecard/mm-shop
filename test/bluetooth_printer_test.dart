@@ -138,6 +138,11 @@ class FakeBleTransport implements BleTransport {
   final List<bool> writeModes = [];
   bool found = true;
   bool connectOk = true;
+
+  /// Writes to let through before every write throws
+  /// (null = never fail). 0 = fail at byte 0.
+  int? failWritesAfter;
+  int _okWrites = 0;
   int mtu = 247;
   List<BleSvcInfo> services = const [
     BleSvcInfo('0000fff0-0000-1000-8000-00805f9b34fb', [
@@ -179,6 +184,10 @@ class FakeBleTransport implements BleTransport {
     required bool withoutResponse,
   }) async {
     calls.add('write:${bytes.length}');
+    if (failWritesAfter != null && _okWrites >= failWritesAfter!) {
+      throw Exception('write refused');
+    }
+    _okWrites++;
     writes.add(bytes);
     writeModes.add(withoutResponse);
   }
@@ -295,16 +304,90 @@ void bleTests() {
       expect(spp.calls, isEmpty);
     });
 
-    test('SPP write failure does NOT fall back (no duplicate)', () async {
+    test('SPP write refused at byte 0 falls back to BLE (MP211) and '
+        'invalidates remembered SPP', () async {
+      // Smith MP211 2026-12-25: SPP connect OK, write false at
+      // byte 0 of 48 / 114405, BLE never tried. Nothing printed,
+      // so BLE fallback is safe and must happen.
       final spp = FakeTransport()..writeResults = [false];
       final ble = FakeBleTransport();
+      final d = dual(spp, ble);
+      BtTransportKind? invalidated;
+      final kind = await d.printBytes(
+        mac: 'DC:0D:51:3F:90:8D',
+        name: 'MP211',
+        bytes: List.filled(48, 1),
+        remembered: BtTransportKind.spp,
+        onTransportInvalidated: (k) async => invalidated = k,
+      );
+      expect(kind, BtTransportKind.ble);
+      expect(ble.writes.expand((w) => w).length, 48);
+      expect(invalidated, BtTransportKind.spp);
+      expect(d.invalidatedTransport, BtTransportKind.spp);
+      expect(d.lastError, isNull);
+    });
+
+    test('SPP write failure after bytes sent does NOT fall back', () async {
+      // Chunk 1 accepted, chunk 2 refused, rewrite same: part of
+      // the receipt may be on paper, BLE reprint would duplicate.
+      final spp = FakeTransport()..writeResults = [true, false, true, false];
+      final ble = FakeBleTransport();
       await expectLater(
-        dual(spp, ble).printBytes(mac: 'AA', name: 'MP211', bytes: [1]),
+        dual(spp, ble).printBytes(
+          mac: 'AA',
+          name: 'MP211',
+          bytes: List.filled(600, 1),
+          remembered: BtTransportKind.spp,
+        ),
         throwsA(
-          isA<BtPrintException>().having((e) => e.stage, 'stage', 'write'),
+          isA<BtPrintException>()
+              .having((e) => e.stage, 'stage', 'write')
+              .having((e) => e.bytesSent, 'bytesSent', greaterThan(0)),
         ),
       );
       expect(ble.calls, isEmpty);
+    });
+
+    test('BLE write refused at byte 0 falls back to SPP', () async {
+      final spp = FakeTransport();
+      final ble = FakeBleTransport()..failWritesAfter = 0;
+      final kind = await dual(spp, ble).printBytes(
+        mac: 'AA',
+        name: 'MP211',
+        bytes: [1, 2, 3],
+        remembered: BtTransportKind.ble,
+      );
+      expect(kind, BtTransportKind.spp);
+      expect(spp.writes.expand((w) => w).length, 3);
+    });
+
+    test('BLE write failure after bytes sent does NOT fall back', () async {
+      final spp = FakeTransport();
+      // First 244-byte chunk lands, the rest are refused (both
+      // the attempt and its retry), so output is partial.
+      final ble = FakeBleTransport()..failWritesAfter = 1;
+      await expectLater(
+        dual(spp, ble).printBytes(
+          mac: 'AA',
+          name: 'MP211',
+          bytes: List.filled(600, 1),
+          remembered: BtTransportKind.ble,
+        ),
+        throwsA(
+          isA<BtPrintException>()
+              .having((e) => e.stage, 'stage', 'ble_write')
+              .having((e) => e.bytesSent, 'bytesSent', greaterThan(0)),
+        ),
+      );
+      expect(spp.calls, isEmpty);
+    });
+
+    test('fallback predicate: byte 0 yes, partial no', () {
+      expect(btStageAllowsFallback('write', bytesSent: 0), isTrue);
+      expect(btStageAllowsFallback('ble_write', bytesSent: 0), isTrue);
+      expect(btStageAllowsFallback('write', bytesSent: 256), isFalse);
+      expect(btStageAllowsFallback('timeout', bytesSent: 10), isFalse);
+      expect(btStageAllowsFallback('permission'), isFalse);
     });
 
     test('transport order + name parsing', () {
