@@ -158,11 +158,19 @@ macOS builds are likewise unsigned in V1.
   it (Android, macOS). On **Windows**, use a USB barcode scanner —
   it types the barcode like a keyboard, and the POS search field
   accepts it.
-- **Bluetooth thermal printers are not supported yet.** Network
-  thermal printers are supported: set the printer IP in Settings
-  and receipts print directly (ESC/POS) with a cash-drawer kick.
-  Otherwise receipts go through the system print dialog or PDF
-  export/share, and barcode labels print as an A4 PDF sheet.
+- **Bluetooth thermal printers (Android): SPP + BLE.** Pair the
+  printer in phone Bluetooth settings, then pick it in
+  Settings > Printer. Classic SPP printers and BLE-only 58mm mini
+  printers (MP211 class) are both supported: the app tries SPP,
+  falls back to BLE when the printer refuses, and remembers the
+  working transport per printer. Test print and receipt Print go
+  straight to the printer (no dialog); Settings shows printer
+  diagnostics (saved device, transport, BLE state, last error).
+  On Windows/macOS use a network printer instead: set the printer
+  IP in Settings and receipts print directly (ESC/POS) with a
+  cash-drawer kick. Otherwise receipts go through the system
+  print dialog or PDF export/share, and barcode labels print as
+  an A4 PDF sheet.
 - **Licence: 1 device 1 key** (Ed25519, offline). Settings shows a
   Device code; Smith issues a device-bound key with the Mm Shop Admin
   app (`tools/admin_app`). Activation is status-only for now — no POS
