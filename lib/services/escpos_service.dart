@@ -33,7 +33,7 @@ class EscPosService {
   /// Rows per GS v 0 raster band. Cheap printer buffers overflow
   /// on one huge raster (dropped bytes = noise rectangle), so
   /// tall receipts go in small bands with paced transport writes.
-  static const int _bandRows = 64;
+  static const int _bandRows = 32;
 
   /// Prints [detail] to the printer at `settings.printerIp` and kicks
   /// the cash drawer open afterwards.
@@ -75,14 +75,19 @@ class EscPosService {
     BuildContext? context,
   }) async {
     // Prefer the Flutter-captured receipt PNG (correct Myanmar
-    // shaping, exactly 576 dots wide); fall back to rasterising
-    // the text PDF when capture is unavailable.
+    // shaping, exactly the paper dot width: 384 at 58mm, 576 at
+    // 80mm); fall back to rasterising the text PDF when capture
+    // is unavailable. Capture at pixelRatio 1 so the PNG is
+    // already dot-exact: the old 2x capture (768/1152 wide) was
+    // downscaled with linear interpolation, turning crisp text
+    // edges into gray that thresholds into blotchy black.
     List<List<int>>? rows;
     if (context != null && context.mounted) {
       final png = await captureReceiptPng(
         context,
         detail: detail,
         settings: settings,
+        pixelRatio: 1,
       );
       if (png != null) rows = _rowsFromPng(png, settings);
     }
@@ -209,8 +214,14 @@ class EscPosService {
     return keep >= rows.length ? rows : rows.sublist(0, keep);
   }
 
-  static int _luminance(img.Pixel pixel) =>
-      (0.299 * pixel.r + 0.587 * pixel.g + 0.114 * pixel.b).round();
+  /// Luminance composited over white paper: a transparent pixel
+  /// must print white, not black (alpha was ignored before, so
+  /// any transparent region read as luminance 0 = solid black).
+  static int _luminance(img.Pixel pixel) {
+    final lum = 0.299 * pixel.r + 0.587 * pixel.g + 0.114 * pixel.b;
+    final a = pixel.a / 255;
+    return (a * lum + (1 - a) * 255).round();
+  }
 
   static Future<void> _send(String ip, Uint8List bytes) async {
     final socket = await Socket.connect(

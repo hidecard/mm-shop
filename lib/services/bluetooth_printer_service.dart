@@ -988,6 +988,18 @@ class BluetoothPrinterService {
     await _bleCore.disconnect();
   }
 
+  /// Bluetooth thermal printers in the field (MP211 class) are
+  /// 58mm / 384 dots. A saved 80mm setting (the old default,
+  /// persisted on Smith's phone) sent a 576-dot raster to a
+  /// 384-dot head: test print readable but clipped, real receipt
+  /// printed black and stopped (2026-12-25). Clamp the Bluetooth
+  /// transport to 58mm always; the saved setting still governs
+  /// LAN network printers and PDF, where 80mm heads exist.
+  static ShopSettings bluetoothSettings(ShopSettings settings) =>
+      settings.printPaperMm == 58
+      ? settings
+      : settings.copyWith(printPaperMm: 58);
+
   /// Connects fresh to the saved printer and prints [detail].
   static Future<void> printReceipt({
     required SaleDetail detail,
@@ -1002,7 +1014,7 @@ class BluetoothPrinterService {
     await _ensureBlePermission();
     final payload = await EscPosService.buildReceiptPayload(
       detail: detail,
-      settings: settings,
+      settings: bluetoothSettings(settings),
       context: context,
     );
     final kind = await _dual.printBytes(
@@ -1022,7 +1034,6 @@ class BluetoothPrinterService {
     String mac, {
     String name = '',
     BtTransportKind? remembered,
-    int paperMm = 58,
     Future<void> Function(BtTransportKind kind)? onTransportInvalidated,
   }) async {
     _guard();
@@ -1033,7 +1044,8 @@ class BluetoothPrinterService {
       name: name,
       bytes: EscPosService.testPayload(
         'Bluetooth printer OK',
-        paperMm: paperMm,
+        // Same 384-dot clamp as receipts (see bluetoothSettings).
+        paperMm: 58,
       ),
       remembered: remembered,
       onTransportInvalidated: onTransportInvalidated,
