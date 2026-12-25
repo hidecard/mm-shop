@@ -226,6 +226,11 @@ class _SalesScreenState extends State<SalesScreen> {
                           detail: detail,
                           settings: state.settings,
                           s: s,
+                          onTransport: (kind) => state.updateSettings(
+                            state.settings.copyWith(
+                              btPrinterTransport: kind.name,
+                            ),
+                          ),
                         ),
                       ),
                       TextButton.icon(

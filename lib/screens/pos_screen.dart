@@ -1549,6 +1549,9 @@ class _PrintPreviewScreen extends StatelessWidget {
                       detail: detail,
                       settings: state.settings,
                       s: s,
+                      onTransport: (kind) => state.updateSettings(
+                        state.settings.copyWith(btPrinterTransport: kind.name),
+                      ),
                     ),
                   ),
                   OutlinedButton.icon(

@@ -298,23 +298,80 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _btConnect(AppState state, BtDevice device) async {
     setState(() => _btBusy = true);
+    // Save the picked printer BEFORE connecting: diagnostics and
+    // test/print must never show "none" after the user picks it,
+    // even when the connect itself is refused (MP211, 2026-12-25).
+    final samePrinter = state.settings.btPrinterMac == device.mac;
+    await state.updateSettings(
+      state.settings.copyWith(
+        btPrinterMac: device.mac,
+        btPrinterName: device.name,
+        btPrinterTransport: samePrinter
+            ? state.settings.btPrinterTransport
+            : '',
+      ),
+    );
     try {
-      await BluetoothPrinterService.connect(device.mac);
+      final kind = await BluetoothPrinterService.connect(
+        device.mac,
+        name: device.name,
+        remembered: btTransportKindFromName(state.settings.btPrinterTransport),
+      );
       await state.updateSettings(
-        state.settings.copyWith(
-          btPrinterMac: device.mac,
-          btPrinterName: device.name,
-        ),
+        state.settings.copyWith(btPrinterTransport: kind.name),
       );
       if (!mounted) return;
       setState(() => _btConnected = true);
-      showSnack(context, state.s.btConnected);
+      showSnack(context, '${state.s.btConnected} (${kind.name.toUpperCase()})');
+    } on BtPrintException catch (e) {
+      if (mounted) {
+        setState(() => _btConnected = false);
+        showSnack(context, printerErrorMessage(e, state.s));
+      }
+    } finally {
+      if (mounted) {
+        // Refresh diagnostics so a screenshot shows the real stage.
+        final diag = await BluetoothPrinterService.diagnostics(state.settings);
+        if (mounted) {
+          setState(() {
+            _btDiag = diag;
+            _btBusy = false;
+          });
+        }
+      }
+    }
+  }
+
+  Future<void> _btTestPrint(AppState state) async {
+    setState(() => _btBusy = true);
+    try {
+      final kind = await BluetoothPrinterService.testPrint(
+        state.settings.btPrinterMac,
+        name: state.settings.btPrinterName,
+        remembered: btTransportKindFromName(state.settings.btPrinterTransport),
+      );
+      if (kind.name != state.settings.btPrinterTransport) {
+        await state.updateSettings(
+          state.settings.copyWith(btPrinterTransport: kind.name),
+        );
+      }
+      if (!mounted) return;
+      setState(() => _btConnected = true);
+      showSnack(context, state.s.printDone);
     } on BtPrintException catch (e) {
       if (mounted) {
         showSnack(context, printerErrorMessage(e, state.s));
       }
     } finally {
-      if (mounted) setState(() => _btBusy = false);
+      if (mounted) {
+        final diag = await BluetoothPrinterService.diagnostics(state.settings);
+        if (mounted) {
+          setState(() {
+            _btDiag = diag;
+            _btBusy = false;
+          });
+        }
+      }
     }
   }
 
@@ -444,25 +501,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
                   ),
-                  onPressed: _btBusy
-                      ? null
-                      : () async {
-                          setState(() => _btBusy = true);
-                          try {
-                            await BluetoothPrinterService.testPrint(savedMac);
-                            if (!mounted) return;
-                            setState(() => _btConnected = true);
-                            showSnack(context, s.printDone);
-                          } on BtPrintException catch (e) {
-                            if (mounted) {
-                              showSnack(context, printerErrorMessage(e, s));
-                            }
-                          } finally {
-                            if (mounted) {
-                              setState(() => _btBusy = false);
-                            }
-                          }
-                        },
+                  onPressed: _btBusy ? null : () => _btTestPrint(state),
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
@@ -498,30 +537,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size.fromHeight(48),
                         ),
-                        onPressed: _btBusy
-                            ? null
-                            : () async {
-                                setState(() => _btBusy = true);
-                                try {
-                                  await BluetoothPrinterService.testPrint(
-                                    savedMac,
-                                  );
-                                  if (!mounted) return;
-                                  setState(() => _btConnected = true);
-                                  showSnack(context, s.printDone);
-                                } on BtPrintException catch (e) {
-                                  if (mounted) {
-                                    showSnack(
-                                      context,
-                                      printerErrorMessage(e, s),
-                                    );
-                                  }
-                                } finally {
-                                  if (mounted) {
-                                    setState(() => _btBusy = false);
-                                  }
-                                }
-                              },
+                        onPressed: _btBusy ? null : () => _btTestPrint(state),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -588,6 +604,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ? s.btDiagOn
                         : s.btDiagOff}',
                     '${s.btDiagConnection}: ${d.trackedConnected ? '${s.btConnected} · ${d.connectedMac ?? ''}' : s.btDisconnected}',
+                    '${s.btDiagTransport}: ${d.transport}',
+                    '${s.btDiagBle}: ${d.bleState}',
                     '${s.btDiagLastError}: ${d.lastError ?? s.btDiagNone}',
                   ],
                 ];
