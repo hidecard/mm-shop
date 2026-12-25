@@ -78,22 +78,33 @@ class ReceiptPaper extends StatelessWidget {
     final en = settings.isEnglish;
     String money(int amount) => formatMmk(amount, settings.currencyLabel);
 
-    final scale = settings.printFontScale / 100;
-    // No forced line height: bundled Noto Sans Myanmar metrics are
-    // ~2.18em tall, so height:1.35 clipped stacked glyphs.
+    // Typography is designed at 576 dots (80mm) and scaled to the
+    // paper: at 384 dots (58mm, MP211 class) unscaled 25px text
+    // overflowed rows and made a 2-item receipt ~2,000 rows /
+    // ~96KB of raster. Scaling keeps chars-per-line and cuts the
+    // payload to ~44% of the 80mm size.
+    final paperScale = paperWidthPx / widthPx;
+    final scale = settings.printFontScale / 100 * paperScale;
+    // Bundled Noto Sans Myanmar metrics are ~2.18em tall; the
+    // default line box reserves full ascender+descender on every
+    // line, doubling blank space between lines (2-item receipt:
+    // 1,588 rows at 576 dots). height 1.8 keeps stacked glyphs
+    // clear (1.3 clipped them on labels) with less blank paper.
     // printLineSpacing adds padding between rows instead.
-    final rowPad = 2.0 * settings.printLineSpacing / 100;
+    final rowPad = 2.0 * settings.printLineSpacing / 100 * paperScale;
     const font = 'NotoSansMyanmar';
     final base = TextStyle(
       color: Colors.black,
       fontSize: 25 * scale,
       fontFamily: font,
+      height: 1.8,
     );
     final bold = TextStyle(
       color: Colors.black,
       fontSize: 25 * scale,
       fontFamily: font,
       fontWeight: FontWeight.bold,
+      height: 1.8,
     );
 
     Widget row(String left, String right, {bool strong = false}) => Padding(
@@ -102,14 +113,14 @@ class ReceiptPaper extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: Text(left, style: strong ? bold : base)),
-          const SizedBox(width: 16),
+          SizedBox(width: 16 * paperScale),
           Text(right, style: strong ? bold : base),
         ],
       ),
     );
 
     Widget centered(String text, double size, {bool strong = false}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: EdgeInsets.symmetric(vertical: 2 * paperScale),
       child: Text(
         text,
         textAlign: TextAlign.center,
@@ -118,6 +129,7 @@ class ReceiptPaper extends StatelessWidget {
           fontSize: size * scale,
           fontFamily: font,
           fontWeight: strong ? FontWeight.bold : FontWeight.normal,
+          height: 1.8,
         ),
       ),
     );
@@ -136,13 +148,18 @@ class ReceiptPaper extends StatelessWidget {
     final dateTime =
         '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
 
+    final divider = Divider(
+      color: Colors.black54,
+      thickness: 2 * paperScale,
+      height: 28 * paperScale,
+    );
     return Container(
       color: Colors.white,
       padding: EdgeInsets.fromLTRB(
-        24,
-        28,
-        24,
-        36 + settings.printPaperSpacing * 24.0,
+        24 * paperScale,
+        28 * paperScale,
+        24 * paperScale,
+        (36 + settings.printPaperSpacing * 24.0) * paperScale,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -155,7 +172,7 @@ class ReceiptPaper extends StatelessWidget {
           if (settings.phone.isNotEmpty) centered(settings.phone, 24),
           if (settings.receiptHeader.isNotEmpty)
             centered(settings.receiptHeader, 24),
-          const Divider(color: Colors.black54, thickness: 2, height: 28),
+          divider,
           row(en ? 'Receipt' : 'ဘောက်ချာ', sale.receiptNo),
           row(en ? 'Date' : 'ရက်စွဲ', dateTime),
           if (sale.customerName.isNotEmpty)
@@ -167,7 +184,7 @@ class ReceiptPaper extends StatelessWidget {
             row(en ? 'Payment' : 'ငွေပေးချေမှု', sale.paymentMethod.label(en)),
           if (sale.actor.isNotEmpty)
             row(en ? 'Cashier' : 'အရောင်းဝန်ထမ်း', sale.actor),
-          const Divider(color: Colors.black54, thickness: 2, height: 28),
+          divider,
           for (final item in detail.items) ...[
             Text('${item.productName} (${item.unitName})', style: base),
             row(
@@ -175,7 +192,7 @@ class ReceiptPaper extends StatelessWidget {
               money(item.lineTotal),
             ),
           ],
-          const Divider(color: Colors.black54, thickness: 2, height: 28),
+          divider,
           row(en ? 'Subtotal' : 'စုစုပေါင်း', money(sale.subtotal)),
           if (sale.discountAmount > 0)
             row(
@@ -207,10 +224,10 @@ class ReceiptPaper extends StatelessWidget {
               '-${formatQty(sale.pointsRedeemed)}',
             ),
           if (sale.note.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            SizedBox(height: 10 * paperScale),
             Text(sale.note, style: base),
           ],
-          const Divider(color: Colors.black54, thickness: 2, height: 28),
+          divider,
           if (settings.receiptFooter.isNotEmpty)
             centered(settings.receiptFooter, 27, strong: true),
         ],

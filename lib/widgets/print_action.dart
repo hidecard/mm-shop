@@ -18,6 +18,7 @@ Future<void> handleReceiptPrint(
   required ShopSettings settings,
   required Strings s,
   Future<void> Function(BtTransportKind kind)? onTransport,
+  Future<void> Function(BtTransportKind kind)? onTransportInvalidated,
 }) async {
   final hasBluetooth =
       BluetoothPrinterService.isSupported &&
@@ -31,6 +32,7 @@ Future<void> handleReceiptPrint(
         settings: settings,
         context: context,
         onTransport: onTransport,
+        onTransportInvalidated: onTransportInvalidated,
       );
       if (context.mounted) showSnack(context, s.printDone);
     } on BtPrintException catch (e) {
@@ -97,20 +99,12 @@ Future<void> handleReceiptPrint(
   if (!context.mounted || choice == null) return;
   switch (choice) {
     case 'connect':
+      // SettingsScreen owns its AppBar; wrapping it in another
+      // Scaffold+AppBar showed TWO "ဆက်တင်" bars (Smith phone,
+      // 2026-12-25). Push it directly, like every other route.
       await Navigator.push(
         context,
-        MaterialPageRoute(
-          builder: (_) => Scaffold(
-            appBar: AppBar(
-              title: Text(
-                s.settings,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            body: const SettingsScreen(),
-          ),
-        ),
+        MaterialPageRoute(builder: (_) => const SettingsScreen()),
       );
     case 'save':
       await ReceiptService.printReceipt(
