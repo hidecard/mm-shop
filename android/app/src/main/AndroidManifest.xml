@@ -7,8 +7,10 @@
          Settings. No cloud, account, analytics or other network use:
          all shop data stays on this device. -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- Bluetooth thermal receipt printer (SPP). Android 12+ uses
-         CONNECT/SCAN; older Android uses legacy BLUETOOTH/ADMIN. -->
+    <!-- Bluetooth thermal receipt printer (SPP + BLE). Android 12+
+         uses CONNECT/SCAN (neverForLocation: scan is only to find
+         the printer, never for location); Android 11 and below
+         needs location permission for BLE scan results. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
         android:usesPermissionFlags="neverForLocation"/>
@@ -16,6 +18,12 @@
         android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"
         android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
+        android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"
+        android:maxSdkVersion="28"/>
+    <uses-feature android:name="android.hardware.bluetooth_le"
+        android:required="false"/>
     <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
