@@ -76,7 +76,18 @@ List<BtDevice> sortBtDevices(List<BtDevice> devices) {
 class BtPrintException implements Exception {
   final String stage;
   final String detail;
-  const BtPrintException(this.stage, [this.detail = '']);
+
+  /// Payload bytes the printer had already accepted when this
+  /// failure happened (0 for connect/scan failures and for a write
+  /// refused at the very first chunk). This decides whether the
+  /// other transport may safely retry the whole payload: byte 0
+  /// means nothing printed, so fallback cannot duplicate; >0 may
+  /// have partially printed, so fallback is blocked.
+  final int bytesSent;
+  const BtPrintException(this.stage, [this.detail = '', this.bytesSent = 0]);
+
+  BtPrintException withBytesSent(int sent) =>
+      BtPrintException(stage, detail, sent);
 
   @override
   String toString() => detail.isEmpty
@@ -221,14 +232,14 @@ class BtPrinterCore {
         ok = await transport.write(bytes.sublist(i, end)).timeout(writeTimeout);
       } on TimeoutException {
         lastError = 'write timeout at byte $i/${bytes.length}';
-        throw BtPrintException('timeout', 'write at byte $i');
+        throw BtPrintException('timeout', 'write at byte $i', i);
       } catch (e) {
         lastError = 'write error at byte $i/${bytes.length}: $e';
-        throw BtPrintException('write', 'byte $i: $e');
+        throw BtPrintException('write', 'byte $i: $e', i);
       }
       if (!ok) {
         lastError = 'write returned false at byte $i/${bytes.length}';
-        throw BtPrintException('write', 'byte $i of ${bytes.length}');
+        throw BtPrintException('write', 'byte $i of ${bytes.length}', i);
       }
       if (end < bytes.length) await _delay(chunkDelay);
     }
@@ -245,10 +256,19 @@ class BtPrinterCore {
     try {
       await _writeChunked(bytes);
       lastError = null;
-    } on BtPrintException {
+    } on BtPrintException catch (first) {
       connectedMac = null;
       await connectFresh(mac);
-      await _writeChunked(bytes);
+      try {
+        await _writeChunked(bytes);
+      } on BtPrintException catch (second) {
+        // Bytes accepted across BOTH attempts count: if attempt 1
+        // printed part of the receipt and the rewrite then failed
+        // at byte 0, the other transport must not reprint it all.
+        final sent = first.bytesSent + second.bytesSent;
+        if (sent > second.bytesSent) throw second.withBytesSent(sent);
+        rethrow;
+      }
       lastError = null;
     }
   }
@@ -274,16 +294,24 @@ List<BtTransportKind> btTransportOrder(BtTransportKind? remembered) =>
     : const [BtTransportKind.spp, BtTransportKind.ble];
 
 /// Fallback to the other transport only when nothing was printed:
-/// connect/scan/discovery failures. A write failure may have
-/// partially printed, so it is NOT retried on the other transport
-/// (that would duplicate the receipt).
-bool btStageAllowsFallback(String stage) => const {
-  'connect',
-  'timeout',
-  'ble_not_found',
-  'ble_connect',
-  'ble_no_writable',
-}.contains(stage);
+/// connect/scan/discovery failures, and write failures at byte 0
+/// (MP211, 2026-12-25: SPP connect succeeds but the first write is
+/// refused — nothing reached paper, so BLE must still be tried).
+/// A write failure after bytes were accepted may have partially
+/// printed, so it is NOT retried on the other transport (that
+/// would duplicate the receipt).
+bool btStageAllowsFallback(String stage, {int bytesSent = 0}) {
+  if (bytesSent > 0) return false;
+  return const {
+    'connect',
+    'timeout',
+    'write',
+    'ble_not_found',
+    'ble_connect',
+    'ble_no_writable',
+    'ble_write',
+  }.contains(stage);
+}
 
 /// BLE payload chunk for a negotiated MTU: ATT payload is MTU-3,
 /// default MTU 23 → 20 bytes, capped at the 512-byte GATT limit.
@@ -589,7 +617,7 @@ class BlePrinterCore {
           continue;
         }
         lastError = 'BLE write at byte $i/${bytes.length}: $e';
-        throw BtPrintException('ble_write', 'byte $i: $e');
+        throw BtPrintException('ble_write', 'byte $i: $e', i);
       }
       i = end;
       if (i < bytes.length) {
@@ -624,8 +652,12 @@ class BlePrinterCore {
       await _delay(const Duration(milliseconds: 700));
       try {
         await _attempt(mac, name, bytes, connectOnly: false);
-      } on BtPrintException {
+      } on BtPrintException catch (second) {
         await disconnect();
+        // Same cumulative rule as SPP: partial output from the
+        // first attempt blocks cross-transport fallback.
+        final sent = e.bytesSent + second.bytesSent;
+        if (sent > second.bytesSent) throw second.withBytesSent(sent);
         rethrow;
       }
     }
@@ -644,13 +676,22 @@ class BtDualCore {
   BtTransportKind? lastTransport;
   String? lastError;
 
+  /// Remembered transport that just failed before printing
+  /// anything (e.g. remembered SPP refused the first write).
+  /// Callers clear it from settings via `onTransportInvalidated`
+  /// so the next print does not waste time on it first — a
+  /// connect probe succeeding does not prove writes work.
+  BtTransportKind? invalidatedTransport;
+
   Future<BtTransportKind> printBytes({
     required String mac,
     required String name,
     required List<int> bytes,
     BtTransportKind? remembered,
+    Future<void> Function(BtTransportKind kind)? onTransportInvalidated,
   }) async {
     BtPrintException? firstError;
+    invalidatedTransport = null;
     for (final kind in btTransportOrder(remembered)) {
       try {
         if (kind == BtTransportKind.spp) {
@@ -664,7 +705,13 @@ class BtDualCore {
       } on BtPrintException catch (e) {
         lastError = '${kind.name}: ${e.stage} ${e.detail}'.trim();
         firstError ??= e;
-        if (!btStageAllowsFallback(e.stage)) rethrow;
+        if (!btStageAllowsFallback(e.stage, bytesSent: e.bytesSent)) {
+          rethrow;
+        }
+        if (kind == remembered && invalidatedTransport == null) {
+          invalidatedTransport = kind;
+          await onTransportInvalidated?.call(kind);
+        }
       }
     }
     throw firstError ?? const BtPrintException('connect');
@@ -846,6 +893,7 @@ class BluetoothPrinterService {
     required ShopSettings settings,
     BuildContext? context,
     Future<void> Function(BtTransportKind kind)? onTransport,
+    Future<void> Function(BtTransportKind kind)? onTransportInvalidated,
   }) async {
     _guard();
     final mac = settings.btPrinterMac.trim();
@@ -861,6 +909,7 @@ class BluetoothPrinterService {
       name: settings.btPrinterName,
       bytes: payload,
       remembered: btTransportKindFromName(settings.btPrinterTransport),
+      onTransportInvalidated: onTransportInvalidated,
     );
     if (kind.name != settings.btPrinterTransport) {
       await onTransport?.call(kind);
@@ -872,6 +921,7 @@ class BluetoothPrinterService {
     String mac, {
     String name = '',
     BtTransportKind? remembered,
+    Future<void> Function(BtTransportKind kind)? onTransportInvalidated,
   }) async {
     _guard();
     if (mac.trim().isEmpty) throw const BtPrintException('no_printer');
@@ -881,6 +931,7 @@ class BluetoothPrinterService {
       name: name,
       bytes: EscPosService.testPayload('Bluetooth printer OK'),
       remembered: remembered,
+      onTransportInvalidated: onTransportInvalidated,
     );
   }
 
@@ -931,6 +982,7 @@ Future<void> printThermalReceipt({
   required ShopSettings settings,
   BuildContext? context,
   Future<void> Function(BtTransportKind kind)? onTransport,
+  Future<void> Function(BtTransportKind kind)? onTransportInvalidated,
 }) async {
   BtPrintException? lastError;
   if (BluetoothPrinterService.isSupported &&
@@ -941,6 +993,7 @@ Future<void> printThermalReceipt({
         settings: settings,
         context: context,
         onTransport: onTransport,
+        onTransportInvalidated: onTransportInvalidated,
       );
       return;
     } on BtPrintException catch (e) {

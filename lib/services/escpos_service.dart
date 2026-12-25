@@ -51,8 +51,14 @@ class EscPosService {
       throw StateError('printer_ip_not_set');
     }
     try {
-      await _send(ip,
-          await buildReceiptPayload(detail: detail, settings: settings, context: context));
+      await _send(
+        ip,
+        await buildReceiptPayload(
+          detail: detail,
+          settings: settings,
+          context: context,
+        ),
+      );
     } on StateError {
       rethrow;
     } catch (e) {
@@ -72,8 +78,11 @@ class EscPosService {
     // the text PDF when capture is unavailable.
     List<List<int>>? rows;
     if (context != null && context.mounted) {
-      final png = await captureReceiptPng(context,
-          detail: detail, settings: settings);
+      final png = await captureReceiptPng(
+        context,
+        detail: detail,
+        settings: settings,
+      );
       if (png != null) rows = _rowsFromPng(png, settings);
     }
     if (rows == null) {
@@ -84,11 +93,10 @@ class EscPosService {
       rows = await _rasterizeFirstPage(pdfBytes, settings);
     }
     final payload = BytesBuilder(copy: false)..add(escPosInit());
-    for (var start = 0; start < rows.length; start += _bandRows) {
-      final end =
-          start + _bandRows > rows.length ? rows.length : start + _bandRows;
-      payload.add(packRasterRows(rows.sublist(start, end)));
-    }
+    // White-run skipping: Myanmar line spacing leaves long blank
+    // bands; feeding paper past them (ESC J) instead of sending
+    // all-white raster rows cuts the Bluetooth payload heavily.
+    payload.add(packRasterReceipt(rows, bandRows: _bandRows));
     payload.add(escPosFeedLines(3 + settings.printPaperSpacing));
     if (settings.printCutPaper) payload.add(escPosCut());
     payload.add(escPosDrawerKick());
@@ -133,9 +141,14 @@ class EscPosService {
   /// to the printable dot width and trimming blank paper at the end
   /// of the fixed-height roll page.
   static Future<List<List<int>>> _rasterizeFirstPage(
-    Uint8List pdfBytes, [ShopSettings? settings]) async {
-    final raster =
-        await Printing.raster(pdfBytes, pages: const [0], dpi: 203).first;
+    Uint8List pdfBytes, [
+    ShopSettings? settings,
+  ]) async {
+    final raster = await Printing.raster(
+      pdfBytes,
+      pages: const [0],
+      dpi: 203,
+    ).first;
     final png = await raster.toPng();
     return _rowsFromPng(png, settings);
   }
