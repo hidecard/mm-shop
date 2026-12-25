@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart' show BuildContext;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
+import 'package:universal_ble/universal_ble.dart';
 
 import '../models/models.dart';
 import 'escpos_service.dart';
@@ -68,7 +70,9 @@ List<BtDevice> sortBtDevices(List<BtDevice> devices) {
 /// "could not connect" for permission/connect/write alike.
 ///
 /// [stage]: `permission`, `permission_permanent`, `off`,
-/// `android_only`, `no_printer`, `connect`, `write`, `timeout`.
+/// `android_only`, `no_printer`, `connect` (SPP refused), `write`,
+/// `timeout`, `ble_not_found`, `ble_connect`, `ble_no_writable`,
+/// `ble_write`.
 class BtPrintException implements Exception {
   final String stage;
   final String detail;
@@ -250,6 +254,449 @@ class BtPrinterCore {
   }
 }
 
+/// Which Bluetooth transport a printer speaks. Many 58mm mini
+/// printers (MP211 class) are BLE-only or refuse classic SPP
+/// secure sockets, so both are tried and the working one is
+/// remembered per printer in settings (`bt_printer_transport`).
+enum BtTransportKind { spp, ble }
+
+BtTransportKind? btTransportKindFromName(String name) => switch (name) {
+  'spp' => BtTransportKind.spp,
+  'ble' => BtTransportKind.ble,
+  _ => null,
+};
+
+/// Order to try transports: remembered working one first, else
+/// SPP (classic printers) then BLE (MP211-class mini printers).
+List<BtTransportKind> btTransportOrder(BtTransportKind? remembered) =>
+    remembered == BtTransportKind.ble
+    ? const [BtTransportKind.ble, BtTransportKind.spp]
+    : const [BtTransportKind.spp, BtTransportKind.ble];
+
+/// Fallback to the other transport only when nothing was printed:
+/// connect/scan/discovery failures. A write failure may have
+/// partially printed, so it is NOT retried on the other transport
+/// (that would duplicate the receipt).
+bool btStageAllowsFallback(String stage) => const {
+  'connect',
+  'timeout',
+  'ble_not_found',
+  'ble_connect',
+  'ble_no_writable',
+}.contains(stage);
+
+/// BLE payload chunk for a negotiated MTU: ATT payload is MTU-3,
+/// default MTU 23 → 20 bytes, capped at the 512-byte GATT limit.
+int bleChunkSize(int mtu) {
+  final payload = mtu - 3;
+  if (payload < 20) return 20;
+  if (payload > 512) return 512;
+  return payload;
+}
+
+class BleCharInfo {
+  final String uuid;
+  final bool canWrite;
+  final bool canWriteWithoutResponse;
+  const BleCharInfo(
+    this.uuid, {
+    this.canWrite = false,
+    this.canWriteWithoutResponse = false,
+  });
+  bool get writable => canWrite || canWriteWithoutResponse;
+}
+
+class BleSvcInfo {
+  final String uuid;
+  final List<BleCharInfo> characteristics;
+  const BleSvcInfo(this.uuid, this.characteristics);
+}
+
+class BleWriteTarget {
+  final String serviceUuid;
+  final String characteristicUuid;
+  final bool withoutResponse;
+  const BleWriteTarget(
+    this.serviceUuid,
+    this.characteristicUuid, {
+    required this.withoutResponse,
+  });
+}
+
+String _uuid16(String uuid) {
+  final u = uuid.toLowerCase();
+  // 0000fff1-0000-1000-8000-00805f9b34fb → fff1
+  if (u.length == 36 && u.startsWith('0000')) return u.substring(4, 8);
+  return u;
+}
+
+/// Known BLE thermal-printer service/characteristic pairs, in
+/// preference order (FFF0, 18F0, AE30, ISSC/Microchip, Nordic UART).
+const _knownBlePrinterPairs = <(String, String)>[
+  ('fff0', 'fff1'),
+  ('fff0', 'fff2'),
+  ('18f0', '2af1'),
+  ('ae30', 'ae01'),
+  ('ae30', 'ae03'),
+  (
+    '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+    '49535343-8841-43f4-a8d4-ecbe34729bb3',
+  ),
+  (
+    '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+    '6e400002-b5a3-f393-e0a9-e50e24dcca9e',
+  ),
+];
+
+/// Picks the characteristic to print to: a known printer pair
+/// first, else the first writable characteristic (skipping the
+/// standard GAP/GATT services 1800/1801). Prefers write-with-
+/// response (acknowledged) when the characteristic supports it.
+BleWriteTarget? pickBleWriteTarget(List<BleSvcInfo> services) {
+  for (final (svc, chr) in _knownBlePrinterPairs) {
+    for (final s in services) {
+      if (_uuid16(s.uuid) != svc) continue;
+      for (final c in s.characteristics) {
+        if (_uuid16(c.uuid) == chr && c.writable) {
+          return BleWriteTarget(s.uuid, c.uuid, withoutResponse: !c.canWrite);
+        }
+      }
+    }
+  }
+  for (final s in services) {
+    final short = _uuid16(s.uuid);
+    if (short == '1800' || short == '1801') continue;
+    for (final c in s.characteristics) {
+      if (c.writable) {
+        return BleWriteTarget(s.uuid, c.uuid, withoutResponse: !c.canWrite);
+      }
+    }
+  }
+  return null;
+}
+
+class BleFoundDevice {
+  final String id;
+  final String name;
+  const BleFoundDevice(this.id, this.name);
+}
+
+/// BLE transport seam (universal_ble in production, fake in tests).
+abstract class BleTransport {
+  /// Scans until a device matching [mac] or [name] appears.
+  Future<BleFoundDevice?> scanFor({
+    required String mac,
+    required String name,
+    required Duration timeout,
+  });
+  Future<void> connect(String deviceId);
+  Future<List<BleSvcInfo>> discover(String deviceId);
+  Future<int> requestMtu(String deviceId, int mtu);
+  Future<void> write(
+    String deviceId,
+    BleWriteTarget target,
+    List<int> bytes, {
+    required bool withoutResponse,
+  });
+  Future<void> disconnect(String deviceId);
+}
+
+class _UniversalBleTransport implements BleTransport {
+  @override
+  Future<BleFoundDevice?> scanFor({
+    required String mac,
+    required String name,
+    required Duration timeout,
+  }) async {
+    final wantMac = mac.trim().toLowerCase();
+    final wantName = name.trim().toLowerCase();
+    final completer = Completer<BleFoundDevice?>();
+    late StreamSubscription<BleDevice> sub;
+    sub = UniversalBle.scanStream.listen((d) {
+      final id = d.deviceId.toLowerCase();
+      final n = (d.name ?? '').trim().toLowerCase();
+      final match =
+          (wantMac.isNotEmpty && id == wantMac) ||
+          (wantName.isNotEmpty &&
+              n.isNotEmpty &&
+              (n == wantName || n.startsWith(wantName)));
+      if (match && !completer.isCompleted) {
+        completer.complete(BleFoundDevice(d.deviceId, d.name ?? ''));
+      }
+    }, onError: (_) {});
+    try {
+      await UniversalBle.startScan(skipDuplicates: true);
+      return await completer.future.timeout(timeout, onTimeout: () => null);
+    } finally {
+      await sub.cancel();
+      try {
+        await UniversalBle.stopScan();
+      } catch (_) {}
+    }
+  }
+
+  @override
+  Future<void> connect(String deviceId) =>
+      UniversalBle.connect(deviceId, timeout: const Duration(seconds: 20));
+
+  @override
+  Future<List<BleSvcInfo>> discover(String deviceId) async {
+    final services = await UniversalBle.discoverServices(deviceId);
+    return [
+      for (final s in services)
+        BleSvcInfo(s.uuid, [
+          for (final c in s.characteristics)
+            BleCharInfo(
+              c.uuid,
+              canWrite: c.properties.contains(CharacteristicProperty.write),
+              canWriteWithoutResponse: c.properties.contains(
+                CharacteristicProperty.writeWithoutResponse,
+              ),
+            ),
+        ]),
+    ];
+  }
+
+  @override
+  Future<int> requestMtu(String deviceId, int mtu) =>
+      UniversalBle.requestMtu(deviceId, mtu);
+
+  @override
+  Future<void> write(
+    String deviceId,
+    BleWriteTarget target,
+    List<int> bytes, {
+    required bool withoutResponse,
+  }) => UniversalBle.write(
+    deviceId,
+    target.serviceUuid,
+    target.characteristicUuid,
+    Uint8List.fromList(bytes),
+    withoutResponse: withoutResponse,
+  );
+
+  @override
+  Future<void> disconnect(String deviceId) => UniversalBle.disconnect(deviceId);
+}
+
+/// BLE print path: scan → connect → discover → MTU → chunked
+/// write, one full retry. Tracks state for diagnostics.
+class BlePrinterCore {
+  BlePrinterCore(
+    this.transport, {
+    Future<void> Function(Duration)? delay,
+    this.scanTimeout = const Duration(seconds: 12),
+  }) : _delay = delay ?? Future<void>.delayed;
+
+  final BleTransport transport;
+  final Future<void> Function(Duration) _delay;
+  final Duration scanTimeout;
+
+  String? connectedId;
+  String? lastStage; // scan/connect/discover/write/done
+  String? lastError;
+  int? lastMtu;
+  String? lastTarget;
+
+  bool get isConnected => connectedId != null;
+
+  Future<void> disconnect() async {
+    final id = connectedId;
+    connectedId = null;
+    if (id == null) return;
+    try {
+      await transport.disconnect(id).timeout(const Duration(seconds: 5));
+    } catch (_) {}
+  }
+
+  Future<void> _attempt(
+    String mac,
+    String name,
+    List<int> bytes, {
+    required bool connectOnly,
+  }) async {
+    lastStage = 'scan';
+    final found = await transport.scanFor(
+      mac: mac,
+      name: name,
+      timeout: scanTimeout,
+    );
+    if (found == null) {
+      lastError = 'BLE scan: $name/$mac not found';
+      throw BtPrintException('ble_not_found', '$name $mac'.trim());
+    }
+    lastStage = 'connect';
+    try {
+      await transport.connect(found.id).timeout(const Duration(seconds: 25));
+    } catch (e) {
+      lastError = 'BLE connect: $e';
+      throw BtPrintException('ble_connect', '$e');
+    }
+    connectedId = found.id;
+    lastStage = 'discover';
+    final List<BleSvcInfo> services;
+    try {
+      services = await transport
+          .discover(found.id)
+          .timeout(const Duration(seconds: 20));
+    } catch (e) {
+      lastError = 'BLE discover: $e';
+      throw BtPrintException('ble_connect', 'discover: $e');
+    }
+    final target = pickBleWriteTarget(services);
+    if (target == null) {
+      lastError =
+          'BLE no writable characteristic in '
+          '${services.map((s) => _uuid16(s.uuid)).join(',')}';
+      throw BtPrintException('ble_no_writable', lastError!);
+    }
+    lastTarget =
+        '${_uuid16(target.serviceUuid)}/${_uuid16(target.characteristicUuid)}';
+    var mtu = 23;
+    try {
+      mtu = await transport
+          .requestMtu(found.id, 512)
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {
+      // MTU request is best-effort; default 23 still prints.
+    }
+    lastMtu = mtu;
+    if (connectOnly) {
+      lastStage = 'connected';
+      lastError = null;
+      return;
+    }
+    lastStage = 'write';
+    final chunk = bleChunkSize(mtu);
+    var withoutResponse = target.withoutResponse;
+    var i = 0;
+    while (i < bytes.length) {
+      final end = i + chunk > bytes.length ? bytes.length : i + chunk;
+      try {
+        await transport
+            .write(
+              found.id,
+              target,
+              bytes.sublist(i, end),
+              withoutResponse: withoutResponse,
+            )
+            .timeout(const Duration(seconds: 15));
+      } catch (e) {
+        // Acknowledged write refused → try unacknowledged once
+        // before giving up (some MP211 firmware only takes WNR).
+        if (!withoutResponse && i == 0) {
+          withoutResponse = true;
+          continue;
+        }
+        lastError = 'BLE write at byte $i/${bytes.length}: $e';
+        throw BtPrintException('ble_write', 'byte $i: $e');
+      }
+      i = end;
+      if (i < bytes.length) {
+        // Pace unacknowledged writes so the printer buffer drains.
+        await _delay(Duration(milliseconds: withoutResponse ? 25 : 8));
+      }
+    }
+    lastStage = 'done';
+    lastError = null;
+  }
+
+  /// Scan/connect/discover only (Settings "Connect" probe).
+  Future<void> connectProbe(String mac, String name) async {
+    try {
+      await _attempt(mac, name, const [], connectOnly: true);
+    } on BtPrintException {
+      await disconnect();
+      rethrow;
+    }
+  }
+
+  Future<void> printBytes(String mac, String name, List<int> bytes) async {
+    try {
+      await _attempt(mac, name, bytes, connectOnly: false);
+    } on BtPrintException catch (e) {
+      await disconnect();
+      // Retry once on transient BLE failures, but not when the
+      // printer simply is not advertising / has no print channel.
+      if (e.stage == 'ble_not_found' || e.stage == 'ble_no_writable') {
+        rethrow;
+      }
+      await _delay(const Duration(milliseconds: 700));
+      try {
+        await _attempt(mac, name, bytes, connectOnly: false);
+      } on BtPrintException {
+        await disconnect();
+        rethrow;
+      }
+    }
+  }
+}
+
+/// Tries SPP/BLE in [btTransportOrder], falling back only when
+/// nothing printed, and reports the working transport so the
+/// caller can remember it per printer.
+class BtDualCore {
+  BtDualCore(this.spp, this.ble);
+
+  final BtPrinterCore spp;
+  final BlePrinterCore ble;
+
+  BtTransportKind? lastTransport;
+  String? lastError;
+
+  Future<BtTransportKind> printBytes({
+    required String mac,
+    required String name,
+    required List<int> bytes,
+    BtTransportKind? remembered,
+  }) async {
+    BtPrintException? firstError;
+    for (final kind in btTransportOrder(remembered)) {
+      try {
+        if (kind == BtTransportKind.spp) {
+          await spp.printBytes(mac, bytes);
+        } else {
+          await ble.printBytes(mac, name, bytes);
+        }
+        lastTransport = kind;
+        lastError = null;
+        return kind;
+      } on BtPrintException catch (e) {
+        lastError = '${kind.name}: ${e.stage} ${e.detail}'.trim();
+        firstError ??= e;
+        if (!btStageAllowsFallback(e.stage)) rethrow;
+      }
+    }
+    throw firstError ?? const BtPrintException('connect');
+  }
+
+  /// Connect probe for Settings: same fallback order, no payload.
+  Future<BtTransportKind> connectProbe({
+    required String mac,
+    required String name,
+    BtTransportKind? remembered,
+  }) async {
+    BtPrintException? firstError;
+    for (final kind in btTransportOrder(remembered)) {
+      try {
+        if (kind == BtTransportKind.spp) {
+          await spp.connectFresh(mac);
+        } else {
+          await ble.connectProbe(mac, name);
+        }
+        lastTransport = kind;
+        lastError = null;
+        return kind;
+      } on BtPrintException catch (e) {
+        lastError = '${kind.name}: ${e.stage} ${e.detail}'.trim();
+        firstError ??= e;
+        if (!btStageAllowsFallback(e.stage)) rethrow;
+      }
+    }
+    throw firstError ?? const BtPrintException('connect');
+  }
+}
+
 /// Snapshot for the Settings diagnostics block, so a screenshot
 /// from the shop shows exactly where printing stands.
 class BtDiagnostics {
@@ -262,6 +709,8 @@ class BtDiagnostics {
   final String? connectedMac;
   final String? lastError;
   final DateTime? lastAttemptAt;
+  final String transport; // remembered/working: spp / ble / unknown
+  final String bleState; // last BLE stage + mtu/target summary
 
   const BtDiagnostics({
     required this.supported,
@@ -273,10 +722,12 @@ class BtDiagnostics {
     required this.connectedMac,
     required this.lastError,
     required this.lastAttemptAt,
+    this.transport = 'unknown',
+    this.bleState = 'unknown',
   });
 }
 
-/// Bluetooth (SPP) thermal receipt printer, Android only.
+/// Bluetooth thermal receipt printer (SPP + BLE), Android only.
 ///
 /// Uses the exact same ESC/POS raster payload as the LAN printer
 /// ([EscPosService.buildReceiptPayload]), so Burmese receipts print
@@ -287,14 +738,19 @@ class BluetoothPrinterService {
   BluetoothPrinterService._();
 
   static final BtPrinterCore _core = BtPrinterCore(_PluginTransport());
+  static final BlePrinterCore _bleCore = BlePrinterCore(
+    _UniversalBleTransport(),
+  );
+  static final BtDualCore _dual = BtDualCore(_core, _bleCore);
 
   static bool get isSupported => Platform.isAndroid;
 
   /// Tracked connection state (no plugin probe — probing can kill
   /// a stale socket without closing it; see [BtTransport]).
-  static bool get isConnected => _core.isConnected;
-  static String? get connectedMac => _core.connectedMac;
-  static String? get lastError => _core.lastError;
+  static bool get isConnected => _core.isConnected || _bleCore.isConnected;
+  static String? get connectedMac => _core.connectedMac ?? _bleCore.connectedId;
+  static String? get lastError => _dual.lastError ?? _core.lastError;
+  static BtTransportKind? get lastTransport => _dual.lastTransport;
 
   static void _guard() {
     if (!isSupported) throw const BtPrintException('android_only');
@@ -323,6 +779,29 @@ class BluetoothPrinterService {
     }
   }
 
+  /// BLE scan needs BLUETOOTH_SCAN on Android 12+ (neverForLocation
+  /// in the manifest) and location on Android 11 and below.
+  static Future<void> _ensureBlePermission() async {
+    await _ensurePermission();
+    var scan = await Permission.bluetoothScan.status;
+    if (!scan.isGranted) scan = await Permission.bluetoothScan.request();
+    if (scan.isGranted) return;
+    // Android <=11: no BLUETOOTH_SCAN runtime permission; BLE scan
+    // results require location permission instead.
+    var loc = await Permission.locationWhenInUse.status;
+    if (!loc.isGranted) loc = await Permission.locationWhenInUse.request();
+    if (loc.isGranted) return;
+    if (scan.isPermanentlyDenied || loc.isPermanentlyDenied) {
+      throw const BtPrintException('permission_permanent');
+    }
+    // Plugin-level request as a last resort (handles OEM quirks).
+    try {
+      await UniversalBle.requestPermissions();
+      if (await UniversalBle.hasPermissions()) return;
+    } catch (_) {}
+    throw const BtPrintException('permission');
+  }
+
   /// Paired Bluetooth devices (pair in phone Settings first),
   /// likely printers first.
   static Future<List<BtDevice>> pairedDevices() async {
@@ -343,15 +822,22 @@ class BluetoothPrinterService {
     }
   }
 
-  /// Connect (fresh socket) — used by Settings "Connect".
-  static Future<void> connect(String mac) async {
-    await _ensurePermission();
-    await _core.connectFresh(mac);
+  /// Connect probe — SPP fresh socket, BLE scan/connect on
+  /// refusal. Returns the transport that worked so Settings can
+  /// remember it. The caller saves name/MAC BEFORE calling this.
+  static Future<BtTransportKind> connect(
+    String mac, {
+    String name = '',
+    BtTransportKind? remembered,
+  }) async {
+    await _ensureBlePermission();
+    return _dual.connectProbe(mac: mac, name: name, remembered: remembered);
   }
 
   static Future<void> disconnect() async {
     _guard();
     await _core.disconnect();
+    await _bleCore.disconnect();
   }
 
   /// Connects fresh to the saved printer and prints [detail].
@@ -359,27 +845,42 @@ class BluetoothPrinterService {
     required SaleDetail detail,
     required ShopSettings settings,
     BuildContext? context,
+    Future<void> Function(BtTransportKind kind)? onTransport,
   }) async {
     _guard();
     final mac = settings.btPrinterMac.trim();
     if (mac.isEmpty) throw const BtPrintException('no_printer');
-    await _ensurePermission();
+    await _ensureBlePermission();
     final payload = await EscPosService.buildReceiptPayload(
       detail: detail,
       settings: settings,
       context: context,
     );
-    await _core.printBytes(mac, payload);
+    final kind = await _dual.printBytes(
+      mac: mac,
+      name: settings.btPrinterName,
+      bytes: payload,
+      remembered: btTransportKindFromName(settings.btPrinterTransport),
+    );
+    if (kind.name != settings.btPrinterTransport) {
+      await onTransport?.call(kind);
+    }
   }
 
   /// Small test page through the exact same path as a receipt.
-  static Future<void> testPrint(String mac) async {
+  static Future<BtTransportKind> testPrint(
+    String mac, {
+    String name = '',
+    BtTransportKind? remembered,
+  }) async {
     _guard();
     if (mac.trim().isEmpty) throw const BtPrintException('no_printer');
-    await _ensurePermission();
-    await _core.printBytes(
-      mac,
-      EscPosService.testPayload('Bluetooth printer OK'),
+    await _ensureBlePermission();
+    return _dual.printBytes(
+      mac: mac,
+      name: name,
+      bytes: EscPosService.testPayload('Bluetooth printer OK'),
+      remembered: remembered,
     );
   }
 
@@ -405,10 +906,19 @@ class BluetoothPrinterService {
       savedName: settings.btPrinterName,
       permission: permission,
       bluetoothOn: bluetoothOn,
-      trackedConnected: _core.isConnected,
-      connectedMac: _core.connectedMac,
-      lastError: _core.lastError,
+      trackedConnected: isConnected,
+      connectedMac: connectedMac,
+      lastError: lastError,
       lastAttemptAt: _core.lastAttemptAt,
+      transport:
+          _dual.lastTransport?.name ??
+          (settings.btPrinterTransport.isEmpty
+              ? 'unknown (SPP→BLE)'
+              : settings.btPrinterTransport),
+      bleState:
+          '${_bleCore.lastStage ?? 'idle'}'
+          '${_bleCore.lastTarget == null ? '' : ' ${_bleCore.lastTarget}'}'
+          '${_bleCore.lastMtu == null ? '' : ' mtu=${_bleCore.lastMtu}'}',
     );
   }
 }
@@ -420,6 +930,7 @@ Future<void> printThermalReceipt({
   required SaleDetail detail,
   required ShopSettings settings,
   BuildContext? context,
+  Future<void> Function(BtTransportKind kind)? onTransport,
 }) async {
   BtPrintException? lastError;
   if (BluetoothPrinterService.isSupported &&
@@ -429,6 +940,7 @@ Future<void> printThermalReceipt({
         detail: detail,
         settings: settings,
         context: context,
+        onTransport: onTransport,
       );
       return;
     } on BtPrintException catch (e) {
@@ -455,6 +967,10 @@ String printerErrorMessage(Object error, dynamic s) {
       'permission_permanent' => s.btPermissionPermanent as String,
       'android_only' => s.btAndroidOnly as String,
       'connect' => s.btConnectFailed as String,
+      'ble_not_found' => s.btBleNotFound as String,
+      'ble_connect' => s.btConnectFailed as String,
+      'ble_no_writable' => s.btBleNoWritable as String,
+      'ble_write' => s.btBleWriteFailed as String,
       'write' => s.btWriteFailed as String,
       'timeout' => s.btTimeout as String,
       _ => s.btFailed as String,
