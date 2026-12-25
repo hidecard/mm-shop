@@ -266,14 +266,24 @@ class SppPrinterChannel(private val context: Context) :
             }
             var written = 0
             try {
-                // Small writes with flush: cheap SPP printer buffers
-                // overflow/drop on one huge raster write.
-                val chunkSize = 512
+                // Paced small writes: cheap SPP printer buffers
+                // (MP211 class) overflow and silently drop bytes
+                // on a fast raster stream; dropped bytes mid-GS v 0
+                // shift every following row into a noise rectangle
+                // (Smith phone 2026-12-25). 256B + 20ms pacing is
+                // ~12KB/s, under the print-head consumption rate.
+                val chunkSize = 256
                 while (written < bytes.size) {
                     val end = minOf(written + chunkSize, bytes.size)
                     out.write(bytes, written, end - written)
                     out.flush()
                     written = end
+                    if (written < bytes.size) {
+                        try {
+                            Thread.sleep(20)
+                        } catch (_: InterruptedException) {
+                        }
+                    }
                 }
                 return mapOf(
                     "ok" to true,
