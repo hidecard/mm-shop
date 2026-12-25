@@ -1033,7 +1033,7 @@ class ShopSettings {
     this.tableMode = false,
     this.tableCount = 10,
     this.themeColor = 0xFF00796B,
-    this.printPaperMm = 80,
+    this.printPaperMm = 58, // MP211-class 58mm is the common BT printer
     this.printFontScale = 100,
     this.printLineSpacing = 100,
     this.printPaperSpacing = 0,
