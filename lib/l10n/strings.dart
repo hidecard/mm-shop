@@ -488,6 +488,10 @@ class Strings {
   String get themeColor => _t('အရောင် (Theme)', 'Theme colour');
   String get printSettings => _t('ပုံနှိပ် ဆက်တင်', 'Print settings');
   String get paperWidth => _t('စက္ကူ အကျယ်', 'Paper width');
+  String get btPaperNote => _t(
+    'Bluetooth ပုံနှိပ်စက်က 58mm (384 dots) အမြဲသုံးသည်။ 80mm က Network/PDF အတွက်သာ။',
+    'Bluetooth printers always print at 58mm (384 dots). 80mm applies to network/PDF only.',
+  );
   String get fontSize => _t('စာလုံး အရွယ် %', 'Font size %');
   String get lineSpacing => _t('စာကြောင်း အကွာအဝေး %', 'Line spacing %');
   String get paperSpacing => _t('စက္ကူ အကွာအဝေး', 'Paper spacing');
