@@ -72,6 +72,17 @@ class AppState extends ChangeNotifier {
   Future<bool> restoreBackup() async {
     final source = await BackupService.pickBackupFile();
     if (source == null) return false;
+    return restoreFrom(source);
+  }
+
+  /// True when a pre-restore `.bak` database exists to roll back to.
+  Future<bool> hasRollbackBackup() =>
+      BackupService.rollbackExists(database.path);
+
+  /// Swap in the database at [source] (a picked backup, or the
+  /// `.bak` file for rollback), reopen everything. The replaced
+  /// database is kept as `.bak`, so restore and rollback swap.
+  Future<bool> restoreFrom(String source) async {
     final path = database.path;
     await database.close();
     try {
