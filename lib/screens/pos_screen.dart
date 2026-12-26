@@ -30,6 +30,8 @@ class _PosScreenState extends State<PosScreen> {
   final _discount = TextEditingController();
   final _paid = TextEditingController();
   final _paid2 = TextEditingController();
+  final _ref = TextEditingController();
+  final _ref2 = TextEditingController();
   final _redeem = TextEditingController();
 
   List<Product> _products = [];
@@ -59,6 +61,8 @@ class _PosScreenState extends State<PosScreen> {
     _discount.dispose();
     _paid.dispose();
     _paid2.dispose();
+    _ref.dispose();
+    _ref2.dispose();
     _redeem.dispose();
     super.dispose();
   }
@@ -483,8 +487,10 @@ class _PosScreenState extends State<PosScreen> {
     if (confirmed != true || !mounted) return;
     final splits = _split
         ? <PaymentSplit>[
-            if (paid1 > 0) PaymentSplit(_method, paid1),
-            if (paid2 > 0) PaymentSplit(_method2, paid2),
+            if (paid1 > 0)
+              PaymentSplit(_method, paid1, reference: _ref.text.trim()),
+            if (paid2 > 0)
+              PaymentSplit(_method2, paid2, reference: _ref2.text.trim()),
           ]
         : null;
     setState(() => _checkingOut = true);
@@ -498,6 +504,7 @@ class _PosScreenState extends State<PosScreen> {
             : 0,
         paymentMethod: _method,
         paidAmount: paid,
+        paymentReference: _ref.text.trim(),
         payments: splits,
         redeemPoints: _redeemPoints,
         customerId: _customer?.id,
@@ -522,6 +529,8 @@ class _PosScreenState extends State<PosScreen> {
         _discount.clear();
         _paid.clear();
         _paid2.clear();
+        _ref.clear();
+        _ref2.clear();
         _redeem.clear();
         _split = false;
         _customer = null;
@@ -740,6 +749,9 @@ class _PosScreenState extends State<PosScreen> {
       PaymentMethod.kbzPay: Icons.phone_android_outlined,
       PaymentMethod.wavePay: Icons.phone_android_outlined,
       PaymentMethod.cbPay: Icons.phone_android_outlined,
+      PaymentMethod.mmqr: Icons.qr_code_2_outlined,
+      PaymentMethod.ayaPay: Icons.phone_android_outlined,
+      PaymentMethod.other: Icons.more_horiz_outlined,
       PaymentMethod.credit: Icons.handshake_outlined,
     };
     // 3 columns only when the panel is wide enough for avatar +
@@ -911,6 +923,14 @@ class _PosScreenState extends State<PosScreen> {
                   suffix: label,
                   onChanged: (_) => setState(() {}),
                 ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _ref2,
+                  decoration: InputDecoration(
+                    labelText: s.paymentReference,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
                 InfoRow(
                   label: s.remaining,
                   bold: true,
@@ -984,6 +1004,14 @@ class _PosScreenState extends State<PosScreen> {
                 label: _split ? s.firstPayment : s.paid,
                 suffix: label,
                 onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _ref,
+                decoration: InputDecoration(
+                  labelText: s.paymentReference,
+                  border: const OutlineInputBorder(),
+                ),
               ),
               const SizedBox(height: 12),
               Wrap(

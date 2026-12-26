@@ -90,9 +90,34 @@ class _ReportsScreenState extends State<ReportsScreen> {
       to: _range.end,
       limit: 10000,
     );
+    final payments = await state.repo.salePaymentsFor([
+      for (final sale in sales)
+        if (sale.id != null) sale.id!,
+    ]);
     final path = await BackupService.exportTextFile(
       suggestedName: 'sales.csv',
-      content: salesToCsv(sales),
+      content: salesToCsv(sales, paymentsBySale: payments),
+    );
+    if (mounted && path != null) showSnack(context, state.s.saved);
+  }
+
+  Future<void> _exportCredit(AppState state) async {
+    final entries = await state.repo.creditLedgerWithNames();
+    final balances = await state.repo.receivables();
+    final path = await BackupService.exportTextFile(
+      suggestedName: 'credit.csv',
+      content:
+          '${creditLedgerToCsv(entries)}\r\n\r\n'
+          '${customerBalancesToCsv(balances)}',
+    );
+    if (mounted && path != null) showSnack(context, state.s.saved);
+  }
+
+  Future<void> _exportStock(AppState state) async {
+    final products = await state.repo.listProducts();
+    final path = await BackupService.exportTextFile(
+      suggestedName: 'stock.csv',
+      content: stockToCsv(products),
     );
     if (mounted && path != null) showSnack(context, state.s.saved);
   }
@@ -623,6 +648,26 @@ class _ReportsScreenState extends State<ReportsScreen> {
                             overflow: TextOverflow.ellipsis,
                           ),
                           onPressed: () => _exportSales(state),
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.handshake_outlined),
+                          label: Text(
+                            s.exportCreditCsv,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onPressed: () => _exportCredit(state),
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.inventory_2_outlined),
+                          label: Text(
+                            s.exportStockCsv,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onPressed: () => _exportStock(state),
                         ),
                       ],
                     ),

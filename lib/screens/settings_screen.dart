@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
+import '../db/app_database.dart';
 import '../domain/licence.dart';
 import '../models/models.dart';
 import '../services/backup_service.dart';
@@ -1088,6 +1089,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       onPressed: () async {
                         final path = await BackupService.exportDatabase(
                           state.dbPath,
+                          schemaVersion: AppDatabase.schemaVersion,
                         );
                         if (path == null || !context.mounted) return;
                         await state.updateSettings(
@@ -1107,16 +1109,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         overflow: TextOverflow.ellipsis,
                       ),
                       onPressed: () async {
+                        final source =
+                            await BackupService.pickBackupFile();
+                        if (source == null || !context.mounted) return;
+                        final preview =
+                            await BackupService.inspectBackup(source);
+                        if (!context.mounted) return;
+                        if (preview == null) {
+                          showSnack(context, s.backupInvalid);
+                          return;
+                        }
                         final ok = await confirmDialog(
                           context,
                           s: s,
                           title: s.backupRestore,
-                          message: s.restoreWarning,
+                          message:
+                              '${preview.describe(s.en)}\n\n'
+                              '${s.restoreWarning}',
                           destructive: true,
                         );
                         if (!ok || !context.mounted) return;
                         try {
-                          final restored = await state.restoreBackup();
+                          final restored = await state.restoreFrom(source);
                           if (restored && context.mounted) {
                             showSnack(context, s.restoreDone);
                           }
@@ -1129,6 +1143,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ],
                 ),
+              ),
+              FutureBuilder<bool>(
+                future: state.hasRollbackBackup(),
+                builder: (context, snap) {
+                  if (snap.data != true) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.undo_outlined),
+                      label: Text(
+                        s.backupRollback,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onPressed: () async {
+                        final ok = await confirmDialog(
+                          context,
+                          s: s,
+                          title: s.backupRollback,
+                          message: s.restoreWarning,
+                          destructive: true,
+                        );
+                        if (!ok || !context.mounted) return;
+                        try {
+                          final restored = await state.restoreFrom(
+                            '${state.dbPath}.bak',
+                          );
+                          if (restored && context.mounted) {
+                            showSnack(context, s.restoreDone);
+                          }
+                        } catch (e) {
+                          if (context.mounted) {
+                            showSnack(context, '${s.error}: $e');
+                          }
+                        }
+                      },
+                    ),
+                  );
+                },
               ),
               if (_hasSample && state.isOwner)
                 SectionCard(
@@ -1324,7 +1377,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     InfoRow(label: s.appName, value: const Text('Mm Shop POS')),
-                    InfoRow(label: s.version, value: const Text('1.3.1')),
+                    InfoRow(label: s.version, value: const Text('1.3.7')),
                     Text(s.offlineNote),
                   ],
                 ),
