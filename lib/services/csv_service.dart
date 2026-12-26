@@ -200,7 +200,7 @@ String stockToCsv(List<Product> products) {
 String salesToCsv(
   List<Sale> sales, {
   Map<int, List<SalePayment>> paymentsBySale = const {},
-) {
+}) {
   final lines = <String>[
     _row(const [
       'receipt_no',
