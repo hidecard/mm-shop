@@ -125,7 +125,82 @@ List<Product> parseProductsCsv(String content) {
   return products;
 }
 
-String salesToCsv(List<Sale> sales) {
+/// Credit ledger CSV: one row per ledger entry plus customer balance
+/// rows are exported separately by [customerBalancesToCsv].
+String creditLedgerToCsv(List<(CreditEntry, String)> entries) {
+  final lines = <String>[
+    _row(const [
+      'created_at',
+      'customer_name',
+      'customer_id',
+      'amount',
+      'note',
+      'sale_id',
+      'actor',
+    ]),
+  ];
+  for (final (entry, customerName) in entries) {
+    lines.add(_row([
+      entry.createdAt.toIso8601String(),
+      customerName,
+      entry.customerId,
+      entry.amount,
+      entry.note,
+      entry.saleId ?? '',
+      entry.actor,
+    ]));
+  }
+  return lines.join('\r\n');
+}
+
+/// Outstanding customer balances CSV (receivables).
+String customerBalancesToCsv(List<PersonBalance> balances) {
+  final lines = <String>[
+    _row(const ['customer_id', 'name', 'phone', 'balance', 'entries']),
+  ];
+  for (final b in balances) {
+    lines.add(_row([b.id, b.name, b.phone, b.amount, b.itemCount]));
+  }
+  return lines.join('\r\n');
+}
+
+/// Stock-on-hand CSV with stock value at cost and retail.
+String stockToCsv(List<Product> products) {
+  final lines = <String>[
+    _row(const [
+      'name',
+      'barcode',
+      'base_unit',
+      'stock_base_qty',
+      'low_stock_threshold',
+      'cost_price',
+      'retail_price',
+      'stock_value_cost',
+      'stock_value_retail',
+      'expiry_date',
+    ]),
+  ];
+  for (final p in products) {
+    lines.add(_row([
+      p.name,
+      p.barcode,
+      p.baseUnit,
+      p.stockBaseQty,
+      p.lowStockThreshold,
+      p.costPrice,
+      p.retailPrice,
+      p.stockBaseQty * p.costPrice,
+      p.stockBaseQty * p.retailPrice,
+      p.expiryDate ?? '',
+    ]));
+  }
+  return lines.join('\r\n');
+}
+
+String salesToCsv(
+  List<Sale> sales, {
+  Map<int, List<SalePayment>> paymentsBySale = const {},
+) {
   final lines = <String>[
     _row(const [
       'receipt_no',
@@ -142,9 +217,17 @@ String salesToCsv(List<Sale> sales) {
       'status',
       'actor',
       'note',
+      'payments_breakdown',
     ]),
   ];
   for (final sale in sales) {
+    final breakdown = (paymentsBySale[sale.id] ?? const <SalePayment>[])
+        .map(
+          (p) =>
+              '${p.method.dbValue}:${p.amount}'
+              '${p.reference.isEmpty ? '' : '(${p.reference})'}',
+        )
+        .join(';');
     lines.add(_row([
       sale.receiptNo,
       sale.createdAt.toIso8601String(),
@@ -160,6 +243,7 @@ String salesToCsv(List<Sale> sales) {
       sale.status.dbValue,
       sale.actor,
       sale.note,
+      breakdown,
     ]));
   }
   return lines.join('\r\n');
