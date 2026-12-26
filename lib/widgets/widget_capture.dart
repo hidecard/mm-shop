@@ -180,7 +180,12 @@ class ReceiptPaper extends StatelessWidget {
             row(en ? 'Customer' : 'ဝယ်သူ', sale.customerName),
           if (detail.payments.length > 1)
             for (final payment in detail.payments)
-              row(payment.method.label(en), money(payment.amount))
+              row(
+                payment.reference.isEmpty
+                    ? payment.method.label(en)
+                    : '${payment.method.label(en)} (${payment.reference})',
+                money(payment.amount),
+              )
           else
             row(en ? 'Payment' : 'ငွေပေးချေမှု', sale.paymentMethod.label(en)),
           if (sale.actor.isNotEmpty)
