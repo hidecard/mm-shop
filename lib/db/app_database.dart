@@ -19,7 +19,7 @@ class AppDatabase {
   /// Absolute path of the database file (used by backup/restore).
   final String path;
 
-  static const int schemaVersion = 3;
+  static const int schemaVersion = 4;
   static const String fileName = 'mm_shop.db';
 
   static Future<AppDatabase> open() async {
@@ -88,6 +88,14 @@ class AppDatabase {
       ''');
       await batch.commit(noResult: true);
     }
+    if (oldVersion >= 2 && oldVersion < 4) {
+      // v4 (v1 upgrades get the column from _addV2Tables): optional wallet reference note per tender row
+      // (MMQR/AYA/Other methods need no migration: method is TEXT).
+      await db.execute(
+        "ALTER TABLE sale_payments ADD COLUMN reference "
+        "TEXT NOT NULL DEFAULT ''",
+      );
+    }
     if (oldVersion < 3) {
       // v3: service fee on sales + staff expenses (advances).
       final batch = db.batch();
@@ -135,7 +143,8 @@ class AppDatabase {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         sale_id INTEGER NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
         method TEXT NOT NULL DEFAULT 'cash',
-        amount INTEGER NOT NULL DEFAULT 0
+        amount INTEGER NOT NULL DEFAULT 0,
+        reference TEXT NOT NULL DEFAULT ''
       )''');
 
     // kind: 'opening' (start-of-day float), 'in', 'out'. amount > 0.
