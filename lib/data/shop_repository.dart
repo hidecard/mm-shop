@@ -1201,6 +1201,7 @@ class ShopRepository {
     required String actor,
     String note = '',
     List<PaymentSplit>? payments,
+    String paymentReference = '',
     int redeemPoints = 0,
   }) async {
     if (lines.isEmpty) {
@@ -1231,25 +1232,36 @@ class ShopRepository {
     final int paid;
     final int change;
     final int creditAmount;
-    final List<(PaymentMethod, int)> paymentRows;
+    final List<(PaymentMethod, int, String)> paymentRows;
     if (payments != null) {
       final result = validateSplit(total: totals.total, splits: payments);
       if (result.creditAmount > 0 && customerId == null) {
         throw ArgumentError('A credit sale needs a customer');
       }
       PaymentSplit? largest;
-      final byMethodAmount = <PaymentMethod, int>{};
+      // Aggregate per (method, reference) so two wallet tenders with
+      // different references stay separate rows for reconciliation.
+      final byMethodAmount = <(PaymentMethod, String), int>{};
       for (final split in payments) {
         if (split.amount <= 0) continue;
         if (largest == null || split.amount > largest.amount) {
           largest = split;
         }
-        byMethodAmount[split.method] =
-            (byMethodAmount[split.method] ?? 0) + split.amount;
+        final key = (split.method, split.reference.trim());
+        byMethodAmount[key] = (byMethodAmount[key] ?? 0) + split.amount;
       }
-      if (result.change > 0 && byMethodAmount.containsKey(PaymentMethod.cash)) {
-        byMethodAmount[PaymentMethod.cash] =
-            byMethodAmount[PaymentMethod.cash]! - result.change;
+      if (result.change > 0) {
+        // Change comes out of cash rows first (no-reference row first).
+        var remaining = result.change;
+        for (final key in byMethodAmount.keys.toList()) {
+          if (remaining <= 0) break;
+          if (key.$1 != PaymentMethod.cash) continue;
+          final cut = byMethodAmount[key]! < remaining
+              ? byMethodAmount[key]!
+              : remaining;
+          byMethodAmount[key] = byMethodAmount[key]! - cut;
+          remaining -= cut;
+        }
       }
       saleMethod = largest?.method ?? paymentMethod;
       paid = result.paidNow;
@@ -1257,7 +1269,7 @@ class ShopRepository {
       creditAmount = result.creditAmount;
       paymentRows = [
         for (final entry in byMethodAmount.entries)
-          if (entry.value > 0) (entry.key, entry.value),
+          if (entry.value > 0) (entry.key.$1, entry.value, entry.key.$2),
       ];
     } else {
       final paidRaw = paidAmount < 0 ? 0 : paidAmount;
@@ -1282,11 +1294,14 @@ class ShopRepository {
         // capped at the total so rows sum to the total.
         final cashPaid = paidRaw > totals.total ? totals.total : paidRaw;
         paymentRows = [
-          if (cashPaid > 0) (PaymentMethod.cash, cashPaid),
-          if (creditAmount > 0) (PaymentMethod.credit, creditAmount),
+          if (cashPaid > 0) (PaymentMethod.cash, cashPaid, ''),
+          if (creditAmount > 0) (PaymentMethod.credit, creditAmount, ''),
         ];
       } else {
-        paymentRows = [if (totals.total > 0) (paymentMethod, totals.total)];
+        paymentRows = [
+          if (totals.total > 0)
+            (paymentMethod, totals.total, paymentReference.trim()),
+        ];
       }
     }
     final now = DateTime.now();
@@ -1392,11 +1407,12 @@ class ShopRepository {
         });
       }
 
-      for (final (method, amount) in paymentRows) {
+      for (final (method, amount, reference) in paymentRows) {
         await txn.insert('sale_payments', {
           'sale_id': id,
           'method': method.dbValue,
           'amount': amount,
+          'reference': reference,
         });
       }
 
@@ -2508,6 +2524,37 @@ class ShopRepository {
       orderBy: 'expiry_date IS NULL ASC, expiry_date ASC, name ASC',
     );
     return rows.map(Product.fromMap).toList();
+  }
+
+  /// Tender rows for many sales at once (CSV split breakdown).
+  Future<Map<int, List<SalePayment>>> salePaymentsFor(
+    List<int> saleIds,
+  ) async {
+    if (saleIds.isEmpty) return {};
+    final marks = List.filled(saleIds.length, '?').join(',');
+    final rows = await db.rawQuery(
+      'SELECT * FROM sale_payments WHERE sale_id IN ($marks) ORDER BY id',
+      saleIds,
+    );
+    final out = <int, List<SalePayment>>{};
+    for (final row in rows) {
+      final payment = SalePayment.fromMap(row);
+      out.putIfAbsent(payment.saleId, () => []).add(payment);
+    }
+    return out;
+  }
+
+  /// Full credit ledger newest first, with customer names (CSV export).
+  Future<List<(CreditEntry, String)>> creditLedgerWithNames() async {
+    final rows = await db.rawQuery(
+      'SELECT l.*, c.name AS customer_name FROM credit_ledger l '
+      'LEFT JOIN customers c ON c.id = l.customer_id '
+      'ORDER BY l.created_at DESC, l.id DESC',
+    );
+    return [
+      for (final row in rows)
+        (CreditEntry.fromMap(row), (row['customer_name'] ?? '').toString()),
+    ];
   }
 
   Future<List<PersonBalance>> receivables() async {
