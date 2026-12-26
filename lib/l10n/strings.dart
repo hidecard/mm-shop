@@ -201,6 +201,20 @@ class Strings {
     'လက်ရှိ ဒေတာအားလုံး Backup ဖိုင်ထဲက ဒေတာဖြင့် အစားထိုးမည်။ ဆက်လုပ်မလား?',
     'All current data will be replaced by the backup. Continue?',
   );
+  String get paymentReference => _t(
+    'ငွေလွှဲ မှတ်ချက် (နောက်ဆုံး ၄ လုံး၊ မဖြစ်မနေ မဟုတ်)',
+    'Payment reference (last 4 digits, optional)',
+  );
+  String get backupRollback => _t(
+    'Restore မလုပ်ခင် ဒေတာ ပြန်ယူပါ',
+    'Roll back to before last restore',
+  );
+  String get backupInvalid => _t(
+    'ဒီ Backup ဖိုင် မမှန်ပါ (Mm Shop backup မဟုတ် / ပျက်နေသည်)',
+    'Not a valid Mm Shop backup file',
+  );
+  String get exportCreditCsv => _t('အကြွေး CSV ထုတ်ပါ', 'Export credit CSV');
+  String get exportStockCsv => _t('လက်ကျန် CSV ထုတ်ပါ', 'Export stock CSV');
   String get auditLog => _t('လုပ်ဆောင်ချက် မှတ်တမ်း', 'Audit log');
   String get licence => _t('လိုင်စင်', 'Licence');
   String get licenceKey => _t('လိုင်စင် သော့', 'Licence key');
