@@ -4,13 +4,16 @@ import '../models/models.dart';
 
 /// One tendered portion of a split payment, e.g. cash 5000 + KBZ Pay 3000.
 class PaymentSplit {
-  const PaymentSplit(this.method, this.amount);
+  const PaymentSplit(this.method, this.amount, {this.reference = ''});
 
   final PaymentMethod method;
 
   /// Integer MMK tendered by this method. Zero splits are ignored by
   /// [validateSplit]; negative amounts are rejected.
   final int amount;
+
+  /// Optional wallet reference note (transaction last-4 / note).
+  final String reference;
 }
 
 /// Result of validating a split payment against a sale total.
