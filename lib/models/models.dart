@@ -9,7 +9,7 @@ library;
 // Enums
 // ---------------------------------------------------------------------------
 
-enum PaymentMethod { cash, kbzPay, wavePay, cbPay, credit }
+enum PaymentMethod { cash, kbzPay, wavePay, cbPay, mmqr, ayaPay, other, credit }
 
 extension PaymentMethodX on PaymentMethod {
   String get dbValue => switch (this) {
@@ -17,6 +17,9 @@ extension PaymentMethodX on PaymentMethod {
     PaymentMethod.kbzPay => 'kbz_pay',
     PaymentMethod.wavePay => 'wave_pay',
     PaymentMethod.cbPay => 'cb_pay',
+    PaymentMethod.mmqr => 'mmqr',
+    PaymentMethod.ayaPay => 'aya_pay',
+    PaymentMethod.other => 'other',
     PaymentMethod.credit => 'credit',
   };
 
@@ -24,6 +27,9 @@ extension PaymentMethodX on PaymentMethod {
     'kbz_pay' => PaymentMethod.kbzPay,
     'wave_pay' => PaymentMethod.wavePay,
     'cb_pay' => PaymentMethod.cbPay,
+    'mmqr' => PaymentMethod.mmqr,
+    'aya_pay' => PaymentMethod.ayaPay,
+    'other' => PaymentMethod.other,
     'credit' => PaymentMethod.credit,
     _ => PaymentMethod.cash,
   };
@@ -33,6 +39,9 @@ extension PaymentMethodX on PaymentMethod {
     PaymentMethod.kbzPay => 'KBZ Pay',
     PaymentMethod.wavePay => 'Wave Pay',
     PaymentMethod.cbPay => 'CB Pay',
+    PaymentMethod.mmqr => 'MMQR',
+    PaymentMethod.ayaPay => 'AYA Pay',
+    PaymentMethod.other => en ? 'Other' : 'အခြား',
     PaymentMethod.credit => en ? 'Credit' : 'အကြွေး',
   };
 }
@@ -635,6 +644,7 @@ class SalePayment {
     required this.saleId,
     required this.method,
     required this.amount,
+    this.reference = '',
   });
 
   final int? id;
@@ -644,11 +654,16 @@ class SalePayment {
   /// Integer MMK.
   final int amount;
 
+  /// Optional wallet reference note (e.g. transaction last-4 digits)
+  /// for reconciliation. Empty for cash/credit and older sales.
+  final String reference;
+
   Map<String, Object?> toMap() => {
     if (id != null) 'id': id,
     'sale_id': saleId,
     'method': method.dbValue,
     'amount': amount,
+    'reference': reference,
   };
 
   factory SalePayment.fromMap(Map<String, Object?> map) => SalePayment(
@@ -656,6 +671,7 @@ class SalePayment {
     saleId: _int(map['sale_id']),
     method: PaymentMethodX.fromDb(_str(map['method'], 'cash')),
     amount: _int(map['amount']),
+    reference: _str(map['reference']),
   );
 }
 
